@@ -24,6 +24,18 @@ public class DeviceHistoryView {
     private String toCustodianName;
     private Long fromWarehouseId;
     private Long toWarehouseId;
+    private String fromWarehouseName;
+    private String toWarehouseName;
+    private String fromReportedManagerName;
+    private String toReportedManagerName;
+    private String fromReportedLocationName;
+    private String toReportedLocationName;
+    private String fromSourceDepartmentName;
+    private String toSourceDepartmentName;
+    private String fromSourceUserName;
+    private String toSourceUserName;
+    private String fromSourceCustodianName;
+    private String toSourceCustodianName;
     private String businessType;
     private String businessNo;
     private String detail;

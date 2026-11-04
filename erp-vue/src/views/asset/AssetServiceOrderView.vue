@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../../lib/api.js'
+import { createRequestId } from '../../lib/request-id.js'
 import { authState, hasPermission } from '../../lib/auth.js'
 import { statusTagType } from '../../lib/status.js'
 import AttachmentPanel from '../../components/AttachmentPanel.vue'
@@ -56,7 +57,7 @@ async function show(row) {
   catch (error) { ElMessage.error(error.message) }
 }
 function newForm() {
-  Object.assign(form, { deviceId: null, newDeviceId: null, reason: '', faultPhenomenon: '', faultDescription: '', remark: '', notes: '', serviceProvider: '', serviceLocation: '', expectedCompleteAt: null, clientRequestId: crypto.randomUUID(), version: null })
+  Object.assign(form, { deviceId: null, newDeviceId: null, reason: '', faultPhenomenon: '', faultDescription: '', remark: '', notes: '', serviceProvider: '', serviceLocation: '', expectedCompleteAt: null, clientRequestId: createRequestId(), version: null })
   editingId.value = null; selectedProductId.value = null; devicePage.value = 1; newPage.value = 1; deviceOptions.value = []; newOptions.value = []; editOpen.value = true; findDevices('')
 }
 async function edit(row) {
@@ -95,7 +96,7 @@ async function save() {
 }
 function prepareAction(row, action) {
   actionTarget.value = row; chosenAction.value = action
-  Object.assign(actionForm, { clientRequestId: crypto.randomUUID(), result: '', remark: row.remark || '', notes: row.notes || '' }); actionOpen.value = true
+  Object.assign(actionForm, { clientRequestId: createRequestId(), result: '', remark: row.remark || '', notes: row.notes || '' }); actionOpen.value = true
 }
 async function executeAction() {
   if (saving.value) return

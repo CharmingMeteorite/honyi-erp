@@ -23,7 +23,7 @@ function open(row = null) {
 }
 async function save() {
   if (saving.value) return
-  if (!form.categoryCode?.trim() || !form.categoryName?.trim()) { ElMessage.warning('请填写分类编码和名称'); return }
+  if (!form.categoryName?.trim()) { ElMessage.warning('请填写分类名称'); return }
   saving.value = true
   try {
     if (editing.value) await api.updateCategory(editing.value, form)
@@ -41,7 +41,7 @@ async function toggle(row) {
 onMounted(load)
 </script>
 <template>
-  <div class="page-heading"><div><h1>物资分类</h1><p>按层级维护分类编码、名称与排序。</p></div><el-button v-if="hasPermission('system.category.create')" type="primary" @click="open()">新增分类</el-button></div>
+  <div class="page-heading"><div><h1>物资分类</h1><p>按层级维护分类名称与排序，编码由系统自动生成。</p></div><el-button v-if="hasPermission('system.category.create')" type="primary" @click="open()">新增分类</el-button></div>
   <el-card>
     <div class="result-heading"><strong>分类结构</strong><span>共 {{ flat.length }} 项，可展开查看下级分类</span></div>
     <el-table v-loading="loading" :data="rows" row-key="id" default-expand-all empty-text="暂无分类">
@@ -55,7 +55,7 @@ onMounted(load)
   <el-dialog v-model="dialog" :title="editing ? '编辑分类' : '新增分类'" width="520px">
     <el-form label-width="100px" class="business-form">
       <el-form-item label="上级分类"><el-select v-model="form.parentId" clearable filterable placeholder="顶级分类"><el-option v-for="item in flat.filter(item => item.id !== editing)" :key="item.id" :label="item.categoryName" :value="item.id" /></el-select></el-form-item>
-      <el-form-item label="分类编码" required><el-input v-model="form.categoryCode" maxlength="64" /></el-form-item>
+      <el-form-item label="分类编码"><el-input v-if="editing" v-model="form.categoryCode" disabled /><span v-else class="code-hint">保存后自动生成，例如 FL000001</span></el-form-item>
       <el-form-item label="分类名称" required><el-input v-model="form.categoryName" maxlength="100" /></el-form-item>
       <el-form-item label="排序"><el-input-number v-model="form.sortOrder" :min="0" /></el-form-item>
       <el-form-item label="状态"><el-switch v-model="form.status" active-text="启用" inactive-text="停用" /></el-form-item>
@@ -65,4 +65,5 @@ onMounted(load)
 </template>
 <style scoped>
 .el-form .el-select { width: 100%; }
+.code-hint { color: var(--text-secondary); font-size: 13px; }
 </style>

@@ -136,12 +136,96 @@ public class AssetDeviceService {
         return getById(device.getId());
     }
 
+    DeviceView createFromLocationSnapshot(String code, Long productId, String sourceProductName, String manager,
+                                          String location, String batchNo, int sourceRow,
+                                          boolean allowAuthorizedSourceDisplayValue) {
+        ensureWriteAccess(null);
+        MdProduct product = productId == null ? null : requireProduct(productId, true);
+        boolean invalidFormat = allowAuthorizedSourceDisplayValue
+                ? code == null || code.isBlank() || code.length() > 64
+                : code == null || !code.matches("[A-Za-z0-9._-]{1,64}");
+        if (invalidFormat
+                || code.toUpperCase(Locale.ROOT).startsWith("DEV")
+                || code.toUpperCase(Locale.ROOT).startsWith("TMP-")) {
+            throw BusinessException.badRequest("台账设备编号不能直接作为ERP设备编号");
+        }
+        if (devices.countByDeviceCode(code, null) > 0) throw BusinessException.conflict("设备编号已存在");
+        AssetDevice device = new AssetDevice();
+        device.setDeviceCode(code);
+        device.setProductId(productId);
+        device.setStatus("BORROWED");
+        device.setReportedManagerName(sourceValue(manager, 150));
+        device.setReportedLocationName(sourceValue(location, 255));
+        device.setSourceProductName(sourceValue(sourceProductName, 150));
+        validate(device, product);
+        devices.insert(device);
+        insertHistory("CREATE", null, device, "位置快照登记，借出状态；批次" + batchNo + "，源行" + sourceRow + "；无借用单据");
+        operationLog.record("DEVICE_LOCATION_IMPORT", String.valueOf(device.getId()), "位置快照批次" + batchNo + "，源行" + sourceRow);
+        return getById(device.getId());
+    }
+
+    DeviceView createFromLocationSnapshot(String code, Long productId, String manager,
+                                          String location, String batchNo, int sourceRow) {
+        return createFromLocationSnapshot(code, productId, null, manager, location, batchNo, sourceRow, false);
+    }
+
+    DeviceView createFromBusinessSnapshot(AssetDevice source, String batchNo, int sourceRow) {
+        return createFromBusinessSnapshot(source, batchNo, sourceRow, false);
+    }
+
+    DeviceView createFromBusinessSnapshot(AssetDevice source, String batchNo, int sourceRow,
+                                          boolean allowAuthorizedSourceDisplayValue) {
+        String code = allowAuthorizedSourceDisplayValue ? source.getDeviceCode() : trim(source.getDeviceCode());
+        boolean invalidFormat = allowAuthorizedSourceDisplayValue
+                ? code == null || code.isEmpty() || code.length() > 64
+                    || code.chars().anyMatch(Character::isISOControl)
+                : code == null || !code.matches("[A-Za-z0-9._-]{1,64}");
+        String reservedCode = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
+        if (invalidFormat || reservedCode.startsWith("DEV") || reservedCode.startsWith("TMP-")) {
+            throw BusinessException.badRequest("设备编号格式不正确");
+        }
+        if (devices.countByDeviceCode(code, null) > 0) throw BusinessException.conflict("设备编号已存在");
+        ensureSourceDepartmentScope(source.getSourceDepartmentName());
+        MdProduct product = source.getProductId() == null ? null : requireProduct(source.getProductId(), true);
+        if (source.getStatus() == null || !STATUSES.contains(source.getStatus())) {
+            throw BusinessException.badRequest("设备状态不正确");
+        }
+        AssetDevice device = new AssetDevice();
+        device.setDeviceCode(code);
+        device.setProductId(product == null ? null : product.getId());
+        device.setSerialNumber(trim(source.getSerialNumber()));
+        device.setMacAddress(normalizeMac(source.getMacAddress()));
+        device.setAssetNo(trim(source.getAssetNo()));
+        device.setStatus(source.getStatus());
+        device.setReportedManagerName(sourceValue(source.getReportedManagerName(), 150));
+        device.setReportedLocationName(sourceValue(source.getReportedLocationName(), 255));
+        device.setSourceProductName(sourceValue(source.getSourceProductName(), 150));
+        device.setSourceModelName(sourceValue(source.getSourceModelName(), 150));
+        device.setSourceDepartmentName(sourceValue(source.getSourceDepartmentName(), 150));
+        device.setSourceUserName(sourceValue(source.getSourceUserName(), 100));
+        device.setSourceCustodianName(sourceValue(source.getSourceCustodianName(), 100));
+        device.setPurchaseAt(source.getPurchaseAt());
+        device.setInboundAt(source.getInboundAt());
+        device.setFirstUseAt(source.getFirstUseAt());
+        device.setWarrantyStartAt(source.getWarrantyStartAt());
+        device.setWarrantyEndAt(source.getWarrantyEndAt());
+        device.setRemark(trim(source.getRemark()));
+        device.setNotes(trim(source.getNotes()));
+        validate(device, product);
+        devices.insert(device);
+        insertHistory("IMPORT_SNAPSHOT", null, device,
+                "业务数据快照导入；批次" + batchNo + "，源行" + sourceRow + "；未生成业务单据");
+        operationLog.record("BUSINESS_IMPORT_DEVICE", String.valueOf(device.getId()),
+                "业务快照批次" + batchNo + "，源行" + sourceRow);
+        return getById(device.getId());
+    }
+
     @Transactional
     public DeviceView update(Long id, DeviceUpdateRequest request) {
         AssetDevice old = requireLocked(id);
         ensureWriteAccess(old.getDepartmentId());
         ensureWriteAccess(request.getDepartmentId());
-        MdProduct product = requireProduct(old.getProductId(), false);
+        MdProduct product = old.getProductId() == null ? null : requireProduct(old.getProductId(), false);
         AssetDevice updated = new AssetDevice();
         updated.setId(id);
         updated.setProductId(old.getProductId());
@@ -149,7 +233,12 @@ public class AssetDeviceService {
         updated.setSerialNumber(trim(request.getSerialNumber()));
         updated.setMacAddress(normalizeMac(request.getMacAddress()));
         updated.setAssetNo(trim(request.getAssetNo()));
+        updated.setSourceDepartmentName(old.getSourceDepartmentName());
+        updated.setSourceUserName(old.getSourceUserName());
+        updated.setSourceCustodianName(old.getSourceCustodianName());
         copy(updated, request);
+        if (request.getReportedManagerName() == null) updated.setReportedManagerName(old.getReportedManagerName());
+        if (request.getReportedLocationName() == null) updated.setReportedLocationName(old.getReportedLocationName());
         if (devices.countRequisitionHistory(id) > 0 && !sameAssignments(old, updated)) throw BusinessException.conflict("已领用设备的归属须由业务单据变更");
         validateIdentityEdit(old, updated);
         validate(updated, product);
@@ -160,6 +249,10 @@ public class AssetDeviceService {
         }
         devices.update(updated);
         if (!sameAssignments(old, updated)) insertHistory("UPDATE", old, updated, "更正设备归属资料（非领用或调拨）");
+        if (!Objects.equals(old.getReportedManagerName(), updated.getReportedManagerName())
+                || !Objects.equals(old.getReportedLocationName(), updated.getReportedLocationName())) {
+            insertHistory("UPDATE", old, updated, "更正台账管理人员或存放位置（不产生库存流水）");
+        }
         recordChange(old, updated, "SN", old.getSerialNumber(), updated.getSerialNumber());
         recordChange(old, updated, "MAC", old.getMacAddress(), updated.getMacAddress());
         recordChange(old, updated, "固定资产编号", old.getAssetNo(), updated.getAssetNo());
@@ -204,8 +297,8 @@ public class AssetDeviceService {
         if (device.getWarehouseId() != null || device.getLocationId() != null) throw BusinessException.badRequest("普通设备接口不能设置仓库或库位");
         if (device.getWarrantyStartAt() != null && device.getWarrantyEndAt() != null
                 && device.getWarrantyEndAt().isBefore(device.getWarrantyStartAt())) throw BusinessException.badRequest("保修结束不能早于保修开始");
-        if (Boolean.TRUE.equals(product.getTrackSn()) && device.getSerialNumber() == null) throw BusinessException.badRequest("该物资要求填写SN");
-        if (Boolean.TRUE.equals(product.getTrackMac()) && device.getMacAddress() == null) throw BusinessException.badRequest("该物资要求填写MAC");
+        if (product != null && Boolean.TRUE.equals(product.getTrackSn()) && device.getSerialNumber() == null) throw BusinessException.badRequest("该物资要求填写SN");
+        if (product != null && Boolean.TRUE.equals(product.getTrackMac()) && device.getMacAddress() == null) throw BusinessException.badRequest("该物资要求填写MAC");
         if (device.getSerialNumber() != null && devices.countBySerial(device.getSerialNumber(), device.getId()) > 0) throw BusinessException.conflict("SN已存在");
         if (device.getMacAddress() != null && devices.countByMac(device.getMacAddress(), device.getId()) > 0) throw BusinessException.conflict("MAC已存在");
         if (device.getAssetNo() != null && devices.countByAssetNo(device.getAssetNo(), device.getId()) > 0) throw BusinessException.conflict("固定资产编号已存在");
@@ -243,6 +336,17 @@ public class AssetDeviceService {
         } else if (departmentId == null || !allowedDepartments().contains(departmentId)) {
             throw BusinessException.forbidden("没有访问该设备数据的权限");
         }
+    }
+
+    private void ensureSourceDepartmentScope(String sourceDepartmentName) {
+        var current = CurrentUserContext.require();
+        if ("ALL".equals(current.getDataScope())) return;
+        String normalized = trim(sourceDepartmentName);
+        if (normalized == null) throw BusinessException.forbidden("来源部门为空，当前数据范围不能导入该设备");
+        var allowed = allowedDepartments();
+        boolean visible = departments.selectByName(normalized).stream()
+                .anyMatch(department -> allowed.contains(department.getId()));
+        if (!visible) throw BusinessException.forbidden("来源部门不在当前数据范围内");
     }
 
     private void ensureWriteAccess(Long departmentId) {
@@ -308,11 +412,21 @@ public class AssetDeviceService {
             history.setFromDepartmentId(old.getDepartmentId());
             history.setFromUserId(old.getUserId());
             history.setFromCustodianId(old.getCustodianId());
+            history.setFromReportedManagerName(old.getReportedManagerName());
+            history.setFromReportedLocationName(old.getReportedLocationName());
+            history.setFromSourceDepartmentName(old.getSourceDepartmentName());
+            history.setFromSourceUserName(old.getSourceUserName());
+            history.setFromSourceCustodianName(old.getSourceCustodianName());
         }
         history.setToStatus(next.getStatus());
         history.setToDepartmentId(next.getDepartmentId());
         history.setToUserId(next.getUserId());
         history.setToCustodianId(next.getCustodianId());
+        history.setToReportedManagerName(next.getReportedManagerName());
+        history.setToReportedLocationName(next.getReportedLocationName());
+        history.setToSourceDepartmentName(next.getSourceDepartmentName());
+        history.setToSourceUserName(next.getSourceUserName());
+        history.setToSourceCustodianName(next.getSourceCustodianName());
         history.setDetail(detail);
         history.setOperatorUserId(CurrentUserContext.require().getUserId());
         history.setRequestId(operationLog.currentRequestId());
@@ -325,6 +439,8 @@ public class AssetDeviceService {
         d.setCustodianId(r.getCustodianId());
         d.setWarehouseId(r.getWarehouseId());
         d.setLocationId(r.getLocationId());
+        d.setReportedManagerName(reportedValue(r.getReportedManagerName(), 150));
+        d.setReportedLocationName(reportedValue(r.getReportedLocationName(), 255));
         d.setPurchaseAt(r.getPurchaseAt());
         d.setInboundAt(r.getInboundAt());
         d.setFirstUseAt(r.getFirstUseAt());
@@ -340,6 +456,8 @@ public class AssetDeviceService {
         d.setCustodianId(r.getCustodianId());
         d.setWarehouseId(r.getWarehouseId());
         d.setLocationId(r.getLocationId());
+        d.setReportedManagerName(reportedValue(r.getReportedManagerName(), 150));
+        d.setReportedLocationName(reportedValue(r.getReportedLocationName(), 255));
         d.setPurchaseAt(r.getPurchaseAt());
         d.setInboundAt(r.getInboundAt());
         d.setFirstUseAt(r.getFirstUseAt());
@@ -351,6 +469,16 @@ public class AssetDeviceService {
 
     private String trim(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private String reportedValue(String value, int limit) {
+        if (value != null && value.length() > limit) throw BusinessException.badRequest("台账原文超过字段长度限制");
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private String sourceValue(String value, int limit) {
+        if (value != null && value.length() > limit) throw BusinessException.badRequest("台账原文超过字段长度限制");
+        return value == null || value.isEmpty() ? null : value;
     }
 
     private String normalizeMac(String value) {

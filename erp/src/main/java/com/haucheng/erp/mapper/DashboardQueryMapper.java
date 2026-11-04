@@ -25,7 +25,7 @@ public interface DashboardQueryMapper {
 <if test='keyword!=null'>AND (LOCATE(#{keyword}, p.product_code)>0 OR LOCATE(#{keyword}, p.product_name)>0 OR LOCATE(#{keyword}, c.category_name)>0 OR LOCATE(#{keyword}, b.brand_name)>0)</if>
             UNION ALL
             SELECT 'DEVICE',d.id,d.device_code,CONCAT_WS(' / ',p.product_name,d.serial_number,d.mac_address,d.asset_no),d.status,d.created_at,'/assets/devices'
-            FROM asset_devices d JOIN md_products p ON p.id=d.product_id
+            FROM asset_devices d LEFT JOIN md_products p ON p.id=d.product_id
             WHERE #{canDevice}=1 AND (#{type} IS NULL OR #{type}='DEVICE') AND #{activityOnly}=0
             """ + DEVICE_SCOPE + """
             <if test='keyword!=null'>AND (LOCATE(#{keyword}, d.device_code)>0 OR LOCATE(#{keyword}, d.serial_number)>0 OR LOCATE(#{keyword}, d.mac_address)>0 OR LOCATE(#{keyword}, d.asset_no)>0 OR LOCATE(#{keyword}, p.product_code)>0 OR LOCATE(#{keyword}, p.product_name)>0)</if>

@@ -6,6 +6,7 @@ import com.haucheng.erp.dto.*;
 import com.haucheng.erp.entity.*;
 import com.haucheng.erp.exception.BusinessException;
 import com.haucheng.erp.mapper.*;
+import com.haucheng.erp.utils.BusinessTime;
 import com.haucheng.erp.vo.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -103,7 +104,7 @@ public class InventoryOrderService {
         InvInventoryOrder order = requireLocked(inbound, id, request.getVersion(), "DRAFT");
         requireActiveWarehouse(order.getWarehouseId());
         validateStoredItems(inbound, order);
-        order.setStatus("PENDING_APPROVAL"); order.setSubmittedAt(LocalDateTime.now());
+        order.setStatus("PENDING_APPROVAL"); order.setSubmittedAt(BusinessTime.now());
         save(inbound, order, "SUBMIT", "提交审批，业务明细冻结");
         return getById(inbound, id);
     }
@@ -115,7 +116,7 @@ public class InventoryOrderService {
         if (!accepted && reason == null) throw BusinessException.badRequest("请填写拒绝原因");
         if (reason != null && reason.length() > 200) throw BusinessException.badRequest("审批说明最多200字");
         order.setStatus(accepted ? "APPROVED" : "REJECTED");
-        order.setApproverUserId(CurrentUserContext.require().getUserId()); order.setApprovedAt(LocalDateTime.now());
+        order.setApproverUserId(CurrentUserContext.require().getUserId()); order.setApprovedAt(BusinessTime.now());
         if (!accepted) orders.releaseClaims(inbound, id);
         save(inbound, order, accepted ? "APPROVE" : "REJECT", reason == null ? "审批通过" : reason);
         return getById(inbound, id);
@@ -139,7 +140,7 @@ public class InventoryOrderService {
         for (var item : items) executeItem(inbound, order, item);
         orders.releaseClaims(inbound, id);
         order.setStatus("COMPLETED"); order.setExecutorUserId(CurrentUserContext.require().getUserId());
-        order.setExecutedAt(LocalDateTime.now());
+        order.setExecutedAt(BusinessTime.now());
         // 单据、库存、设备、历史、流水和审计一起提交；最后审计失败同样整体回滚。
         save(inbound, order, "EXECUTE", "执行完成 " + order.getOrderNo());
         notifications.send(order.getCreatorUserId(), inbound ? "INBOUND" : "OUTBOUND", order.getId(),

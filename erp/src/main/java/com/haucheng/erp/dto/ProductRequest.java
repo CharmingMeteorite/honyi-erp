@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 
 @Data
 public class ProductRequest {
-    @NotBlank(message = "物资编号不能为空") @Size(max = 64, message = "物资编号不能超过64个字符") private String productCode;
+    @Size(max = 64, message = "物资编号不能超过64个字符") private String productCode;
     @NotBlank(message = "物资名称不能为空") @Size(max = 150, message = "物资名称不能超过150个字符") private String productName;
     @NotNull(message = "分类不能为空") private Long categoryId;
     @NotNull(message = "品牌不能为空") private Long brandId;

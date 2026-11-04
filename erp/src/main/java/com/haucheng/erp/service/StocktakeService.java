@@ -7,6 +7,7 @@ import com.haucheng.erp.dto.*;
 import com.haucheng.erp.entity.*;
 import com.haucheng.erp.exception.BusinessException;
 import com.haucheng.erp.mapper.*;
+import com.haucheng.erp.utils.BusinessTime;
 import com.haucheng.erp.vo.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -116,7 +117,7 @@ public class StocktakeService {
             stocktakes.saveSnapshot(item);
         }
         stocktake.setStatus("COUNTING");
-        stocktake.setSubmittedAt(LocalDateTime.now());
+        stocktake.setSubmittedAt(BusinessTime.now());
         save(stocktake, "SUBMIT", "冻结账面快照，开始实盘");
         return getById(id);
     }
@@ -197,7 +198,7 @@ public class StocktakeService {
         for (StocktakeItemView item : items) confirmItem(stocktake, item);
         stocktake.setStatus("CONFIRMED");
         stocktake.setConfirmerUserId(CurrentUserContext.require().getUserId());
-        stocktake.setConfirmedAt(LocalDateTime.now());
+        stocktake.setConfirmedAt(BusinessTime.now());
         save(stocktake, "CONFIRM", "确认差异并完成库存调整 " + stocktake.getStocktakeNo());
         return getById(id);
     }

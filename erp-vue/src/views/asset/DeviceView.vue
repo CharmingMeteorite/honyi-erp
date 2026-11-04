@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../../lib/api.js'
+import { createRequestId } from '../../lib/request-id.js'
 import { statusTagType } from '../../lib/status.js'
 import { hasPermission } from '../../lib/auth.js'
 import AttachmentPanel from '../../components/AttachmentPanel.vue'
@@ -27,6 +28,17 @@ const users = ref([])
 const filterUsers = ref([])
 const dialog = ref(false)
 const detailDialog = ref(false)
+const importDialog = ref(false)
+const importFile = ref(null)
+const importProductId = ref(null)
+const productConfirmationRef = ref('')
+const authorizeSourceDisplayValues = ref(false)
+const snapshotDate = ref('2026-10-23')
+const importPreview = ref(null)
+const importPreviewStale = ref(false)
+const codeDecisions = reactive({})
+const importBusy = ref(false)
+const importRequestKey = ref(null)
 const statusDialog = ref(false)
 const editing = ref(null)
 const detail = ref(null)
@@ -36,7 +48,7 @@ const filters = reactive({ keyword: '', status: '', productId: null, departmentI
 const advancedCount = computed(() => [filters.productId, filters.departmentId, filters.userId].filter(Boolean).length)
 const empty = () => ({
   deviceCode: '', productId: null, serialNumber: '', macAddress: '', assetNo: '',
-  departmentId: null, userId: null, custodianId: null, purchaseAt: null, inboundAt: null,
+  departmentId: null, userId: null, custodianId: null, reportedManagerName: '', reportedLocationName: '', purchaseAt: null, inboundAt: null,
   firstUseAt: null, warrantyStartAt: null, warrantyEndAt: null, remark: '', notes: '',
 })
 const form = reactive(empty())
@@ -56,11 +68,27 @@ const selectedProduct = computed(() => editing.value || products.value.find(x =>
 const identityLocked = computed(() => editing.value && !editing.value.identityEditable)
 const statusChoices = computed(() => statusOptions.filter(x => statusDevice.value?.allowedStatuses?.includes(x.value)))
 const rules = computed(() => ({
-  productId: [{ required: true, message: '请选择设备型产品', trigger: 'change' }],
+  productId: [{ required: !editing.value, message: '请选择设备型产品', trigger: 'change' }],
   serialNumber: [{ required: !!selectedProduct.value?.trackSn, whitespace: true, message: '该产品要求填写SN', trigger: 'blur' }],
   macAddress: [{ required: !!selectedProduct.value?.trackMac, whitespace: true, message: '该产品要求填写MAC', trigger: 'blur' }],
 }))
 const statusLabel = value => statusOptions.find(x => x.value === value)?.label || value || '未设置'
+const importClassLabel = value => ({ NEW: '可新增', CREATED: '已新增', EXISTING: '已一致', CONFLICT: '冲突', FAILED: '失败', SUSPECT: '疑似匹配', MASTER_DATA_MISSING: '主数据缺失', INVALID: '无效' }[value] || value)
+const codeReviewRows = computed(() => importPreview.value?.rows?.filter(row =>
+  row.issues?.some(issue => ['NUMERIC_CODE_CELL', 'EDGE_WHITESPACE', 'DEVICE_CODE_FORMAT'].includes(issue.code))) || [])
+function confirmationInputs() {
+  return codeReviewRows.value.map(row => ({
+    excelRow: row.excelRow, rawCode: row.rawCode, storedCode: row.storedCode, codeCellType: row.codeCellType,
+    status: codeDecisions[row.excelRow]?.status || 'PENDING',
+    confirmedCode: codeDecisions[row.excelRow]?.confirmedCode || null,
+    evidence: codeDecisions[row.excelRow]?.evidence || null,
+  }))
+}
+function markImportPreviewStale() { importPreviewStale.value = true }
+function changeImportProduct(value) {
+  if (!value) productConfirmationRef.value = ''
+  markImportPreviewStale()
+}
 const timeLabel = value => value?.replace('T', ' ') || '未设置'
 const personLabel = person => person.realName + '（' + person.username + '）'
 
@@ -113,6 +141,50 @@ async function openCreate() {
   Object.assign(form, empty())
   await loadOptions(true)
   dialog.value = true
+}
+async function openLocationImport() {
+  importDialog.value = true
+  await searchProducts('', true)
+}
+function chooseLocationFile(event) {
+  importFile.value = event.target.files?.[0] || null
+  importPreview.value = null
+  importRequestKey.value = null
+  Object.keys(codeDecisions).forEach(key => { delete codeDecisions[key] })
+  importPreviewStale.value = false
+}
+async function reconcileLocations() {
+  if (!importFile.value) { ElMessage.warning('请选择台账文件'); return }
+  importBusy.value = true
+  try {
+    importPreview.value = await api.reconcileDeviceLocations(importFile.value, importProductId.value,
+      productConfirmationRef.value, confirmationInputs(), authorizeSourceDisplayValues.value)
+    codeReviewRows.value.forEach(row => {
+      codeDecisions[row.excelRow] ||= { status: 'PENDING', confirmedCode: '', evidence: '' }
+    })
+    importPreviewStale.value = false
+    importRequestKey.value = createRequestId()
+  } catch (e) { ElMessage.error(e.message) } finally { importBusy.value = false }
+}
+async function importLocations() {
+  if (!importPreview.value?.importEnabled || importPreviewStale.value || !snapshotDate.value) return
+  try {
+    await ElMessageBox.confirm(`确认新增 ${importPreview.value.importableRows} 台设备？已有和冲突记录不会覆盖。`, '确认位置快照导入')
+  } catch { return }
+  importBusy.value = true
+  try {
+    importPreview.value = await api.importDeviceLocations(importFile.value, importProductId.value,
+      snapshotDate.value, importPreview.value.fileSha256, importRequestKey.value,
+      productConfirmationRef.value, confirmationInputs(), authorizeSourceDisplayValues.value)
+    ElMessage.success(`批次 ${importPreview.value.batchNo}：新增 ${importPreview.value.importedRows}，跳过 ${importPreview.value.existingRows}，冲突 ${importPreview.value.conflictRows}，失败 ${importPreview.value.failedRows || 0}`)
+    await load()
+  } catch (e) {
+    try {
+      importPreview.value = await api.deviceLocationBatch(importRequestKey.value)
+      ElMessage.success(`批次 ${importPreview.value.batchNo}：新增 ${importPreview.value.importedRows}，跳过 ${importPreview.value.existingRows}，冲突 ${importPreview.value.conflictRows}，失败 ${importPreview.value.failedRows || 0}`)
+      await load()
+    } catch { ElMessage.error(e.message) }
+  } finally { importBusy.value = false }
 }
 async function openEdit(row) {
   try {
@@ -180,11 +252,11 @@ onMounted(async () => {
 <template>
   <div class="page-heading">
     <div><h1>设备管理</h1><p class="muted">按独立设备编号管理资产资料、归属和状态历史。</p></div>
-    <div><el-button v-if="hasPermission('asset.qr.print') && selectedDeviceIds.length" @click="openBatchLabels">批量标签</el-button><el-button v-if="hasPermission('system.device.create')" type="primary" @click="openCreate">新增设备</el-button></div>
+    <div><el-button v-if="hasPermission('asset.qr.print') && selectedDeviceIds.length" @click="openBatchLabels">批量标签</el-button><el-button v-if="hasPermission('system.device.create')" @click="openLocationImport">位置台账</el-button><el-button v-if="hasPermission('system.device.create')" type="primary" @click="openCreate">新增设备</el-button></div>
   </div>
   <section class="device-list-panel">
     <el-form inline class="device-filters business-filters" @submit.prevent="search">
-      <el-form-item><el-input v-model="filters.keyword" class="keyword" placeholder="编号、产品、型号、SN、MAC、资产号、人员、部门" clearable @keyup.enter="search" /></el-form-item>
+      <el-form-item><el-input v-model="filters.keyword" class="keyword" placeholder="编号、产品、型号、人员、存放位置" clearable @keyup.enter="search" /></el-form-item>
       <el-form-item><el-select v-model="filters.status" clearable placeholder="设备状态"><el-option v-for="x in statusOptions" :key="x.value" :label="x.label" :value="x.value" /></el-select></el-form-item>
       <div class="filter-actions"><el-button type="primary" :loading="loading" @click="search">查询设备</el-button><el-button @click="resetFilters">重置</el-button><el-button text @click="advancedOpen = !advancedOpen">{{ advancedOpen ? '收起筛选' : '更多筛选' }}{{ advancedCount ? ` · ${advancedCount}` : '' }}</el-button></div>
       <div v-show="advancedOpen" class="filter-extra"><el-form-item><el-select v-model="filters.productId" clearable filterable remote :remote-method="searchProducts" placeholder="搜索产品名称"><el-option v-for="x in filterProducts" :key="x.id" :label="x.productName + ' / ' + (x.model || x.productCode)" :value="x.id" /></el-select></el-form-item><el-form-item><el-select v-model="filters.departmentId" clearable filterable placeholder="归属部门"><el-option v-for="x in filterDepartments" :key="x.id" :label="x.departmentName" :value="x.id" /></el-select></el-form-item><el-form-item><el-select v-model="filters.userId" clearable filterable remote :remote-method="searchUsers" placeholder="使用人或保管人"><el-option v-for="x in filterUsers" :key="x.id" :label="personLabel(x)" :value="x.id" /></el-select></el-form-item></div>
@@ -194,13 +266,15 @@ onMounted(async () => {
     <el-table v-loading="loading" :data="rows" row-key="id" :empty-text="loadError ? '查询失败，请重试' : '当前范围内暂无设备'" @selection-change="items => selectedDeviceIds = items.map(item => item.id)">
       <el-table-column v-if="hasPermission('asset.qr.print')" type="selection" width="48" />
       <el-table-column label="设备编号" min-width="165" show-overflow-tooltip><template #default="{ row }"><strong class="record-code">{{ row.deviceCode }}</strong></template></el-table-column>
-      <el-table-column prop="productName" label="产品" min-width="160" show-overflow-tooltip><template #default="{ row }"><span class="record-name">{{ row.productName }}</span></template></el-table-column>
-      <el-table-column prop="model" label="型号" min-width="110" show-overflow-tooltip />
+      <el-table-column label="产品" min-width="180" show-overflow-tooltip><template #default="{ row }"><span class="record-name">{{ row.productName || row.sourceProductName || '-' }}</span><el-tag v-if="!row.productName && row.sourceProductName" size="small" type="info" class="source-tag">来源</el-tag></template></el-table-column>
+      <el-table-column label="型号" min-width="120" show-overflow-tooltip><template #default="{ row }">{{ row.model || row.sourceModelName || '-' }}</template></el-table-column>
       <el-table-column prop="serialNumber" label="SN" min-width="140" show-overflow-tooltip />
       <el-table-column prop="macAddress" label="MAC" min-width="165" show-overflow-tooltip />
       <el-table-column prop="assetNo" label="固定资产编号" min-width="150" show-overflow-tooltip />
       <el-table-column prop="departmentName" label="部门" min-width="120" show-overflow-tooltip />
       <el-table-column prop="userName" label="使用人" min-width="110" show-overflow-tooltip />
+      <el-table-column prop="reportedManagerName" label="台账管理人员" min-width="130" show-overflow-tooltip />
+      <el-table-column prop="reportedLocationName" label="台账存放位置" min-width="180" show-overflow-tooltip />
       <el-table-column label="状态" min-width="100"><template #default="{ row }"><el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
       <el-table-column label="操作" width="220" fixed="right"><template #default="{ row }">
         <el-button link @click="openDetail(row)">详情</el-button>
@@ -212,13 +286,50 @@ onMounted(async () => {
     <el-pagination v-model:current-page="filters.page" v-model:page-size="filters.size" :total="total" :page-sizes="[10, 20, 50, 100]" layout="total, sizes, prev, pager, next" @current-change="load" @size-change="search" />
   </section>
 
+  <el-dialog v-model="importDialog" title="位置快照导入" width="min(960px, 96vw)" class="device-dialog">
+    <el-form label-width="105px">
+      <el-form-item label="台账文件"><input type="file" accept=".xlsx" @change="chooseLocationFile" /></el-form-item>
+      <el-form-item label="设备产品（可留空）"><el-select v-model="importProductId" filterable remote clearable :remote-method="value => searchProducts(value, true)" placeholder="选择已有产品档案" @change="changeImportProduct"><el-option v-for="x in products" :key="x.id" :label="x.productName + ' / ' + (x.model || x.productCode)" :value="x.id" /></el-select></el-form-item>
+      <el-form-item v-if="importProductId" label="产品确认依据"><el-input v-model="productConfirmationRef" maxlength="500" placeholder="业务确认记录编号或出处" @input="markImportPreviewStale" /></el-form-item>
+      <el-form-item label="编号处理授权"><el-checkbox v-model="authorizeSourceDisplayValues" @change="markImportPreviewStale">按本次授权使用 Excel 原始显示值，不修剪空格或补零</el-checkbox></el-form-item>
+      <el-form-item label="截止日期"><el-date-picker v-model="snapshotDate" type="date" value-format="YYYY-MM-DD" :disabled-date="date => date.getTime() > Date.now()" /></el-form-item>
+    </el-form>
+    <el-button :loading="importBusy" @click="reconcileLocations">核对 ERP</el-button>
+    <template v-if="importPreview">
+      <el-alert v-if="importPreview.productBlockReason" :title="importPreview.productBlockReason" type="warning" :closable="false" />
+      <el-alert v-if="importPreview.authorizedSourceDisplayValues" title="本预览按用户授权保留原始编号显示值；不是逐条人工核实。数据库唯一约束仍生效。" type="warning" :closable="false" />
+      <p>共 {{ importPreview.recordCount }} 行 · 可新增 {{ importPreview.importableRows }} · 已一致 {{ importPreview.existingRows }} · 冲突 {{ importPreview.conflictRows }} · 失败 {{ importPreview.failedRows || 0 }} · 疑似 {{ importPreview.suspectRows }} · 无效 {{ importPreview.invalidRows }} · 主数据缺失 {{ importPreview.missingMasterRows }} · 已新增 {{ importPreview.importedRows }}</p>
+      <p v-if="importPreview.batchNo">批次 {{ importPreview.batchNo }}</p>
+      <el-table :data="importPreview.rows" height="380" size="small" row-key="excelRow">
+        <el-table-column prop="excelRow" label="源行" width="66" />
+        <el-table-column prop="rawCode" label="原始编号" min-width="110" show-overflow-tooltip />
+        <el-table-column prop="rawProductName" label="来源产品列" min-width="100" show-overflow-tooltip />
+        <el-table-column prop="rawManager" label="管理人员" min-width="100" show-overflow-tooltip />
+        <el-table-column prop="rawLocation" label="来源地点" min-width="145" show-overflow-tooltip />
+        <el-table-column prop="currentLocation" label="ERP 当前地点" min-width="145" show-overflow-tooltip />
+        <el-table-column label="核对结果" width="130"><template #default="{ row }">{{ importClassLabel(row.classification) }}</template></el-table-column>
+        <el-table-column prop="reason" label="原因" min-width="190" show-overflow-tooltip />
+      </el-table>
+      <template v-if="codeReviewRows.length && !importPreview.batchNo">
+        <h3>编号人工确认</h3>
+        <el-table :data="codeReviewRows" max-height="280" size="small" row-key="excelRow">
+          <el-table-column prop="excelRow" label="源行" width="65" />
+          <el-table-column prop="rawCode" label="原始编号" min-width="100" show-overflow-tooltip />
+          <el-table-column label="决定" width="175"><template #default="{ row }"><el-select v-model="codeDecisions[row.excelRow].status" @change="markImportPreviewStale"><el-option label="待确认" value="PENDING" /><el-option label="原值确认" value="CONFIRMED_ORIGINAL" /><el-option label="人工修正" value="CONFIRMED_CORRECTED" /><el-option label="暂缓" value="HOLD" /></el-select></template></el-table-column>
+          <el-table-column label="确认编号" min-width="120"><template #default="{ row }"><el-input v-if="codeDecisions[row.excelRow]?.status === 'CONFIRMED_CORRECTED'" v-model="codeDecisions[row.excelRow].confirmedCode" maxlength="64" @input="markImportPreviewStale" /></template></el-table-column>
+          <el-table-column label="依据" min-width="170"><template #default="{ row }"><el-input v-if="codeDecisions[row.excelRow]?.status !== 'PENDING'" v-model="codeDecisions[row.excelRow].evidence" maxlength="500" @input="markImportPreviewStale" /></template></el-table-column>
+        </el-table>
+      </template>
+    </template>
+    <template #footer><el-button @click="importDialog = false">关闭</el-button><el-button type="primary" :loading="importBusy" :disabled="!importPreview?.importEnabled || importPreviewStale || !importProductId || !snapshotDate || !!importPreview?.batchNo" @click="importLocations">确认导入批次</el-button></template>
+  </el-dialog>
   <el-dialog v-model="dialog" :title="editing ? '编辑设备' : '新增设备'" width="760px" destroy-on-close class="device-dialog">
     <el-alert v-if="identityLocked" title="该设备已有状态历史，SN、MAC和固定资产编号已锁定。" type="info" :closable="false" />
     <el-form ref="formRef" :model="form" :rules="rules" label-width="115px" class="device-form business-form" @submit.prevent="save">
       <h3 class="dialog-section-title">设备标识与产品</h3>
       <el-form-item label="设备编号"><el-input v-model="form.deviceCode" :disabled="!!editing" maxlength="64" placeholder="留空自动生成 DEV 编号" /></el-form-item>
       <el-form-item label="产品" prop="productId">
-        <el-input v-if="editing" :model-value="editing.productName + ' / ' + (editing.model || editing.productCode)" disabled />
+        <el-input v-if="editing" :model-value="editing.productId ? (editing.productName || '-') + ' / ' + (editing.model || editing.productCode || '-') : (editing.sourceProductName ? '来源产品：' + editing.sourceProductName + (editing.sourceModelName ? ' / ' + editing.sourceModelName : '') : '未建立正式产品档案')" disabled />
         <el-select v-else v-model="form.productId" filterable remote :remote-method="value => searchProducts(value, true)" placeholder="搜索启用的设备型产品">
           <el-option v-for="x in products" :key="x.id" :label="x.productName + ' / ' + (x.model || x.productCode)" :value="x.id" />
         </el-select>
@@ -230,6 +341,8 @@ onMounted(async () => {
       <el-form-item label="归属部门"><el-select v-model="form.departmentId" clearable filterable @change="changeDepartment"><el-option v-for="x in departments" :key="x.id" :label="x.departmentName" :value="x.id" :disabled="x.disabled" /></el-select></el-form-item>
       <el-form-item label="使用人"><el-select v-model="form.userId" clearable filterable remote :remote-method="value => searchUsers(value, true)" :disabled="!form.departmentId" placeholder="先选部门，再搜索实际使用人"><el-option v-for="x in users" :key="x.id" :label="personLabel(x)" :value="x.id" :disabled="!x.status" /></el-select></el-form-item>
       <el-form-item label="保管人"><el-select v-model="form.custodianId" clearable filterable remote :remote-method="value => searchUsers(value, true)" :disabled="!form.departmentId" placeholder="负责保管的人，可与使用人不同"><el-option v-for="x in users" :key="x.id" :label="personLabel(x)" :value="x.id" :disabled="!x.status" /></el-select></el-form-item>
+      <el-form-item label="台账管理人员"><el-input v-model="form.reportedManagerName" maxlength="150" /></el-form-item>
+      <el-form-item label="台账存放位置"><el-input v-model="form.reportedLocationName" maxlength="255" /></el-form-item>
       <h3 class="dialog-section-title">日期与备注</h3>
       <el-form-item v-for="field in dateFields" :key="field.key" :label="field.label"><el-date-picker v-model="form[field.key]" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" /></el-form-item>
       <el-form-item class="form-wide" label="备注"><el-input v-model="form.remark" type="textarea" maxlength="500" show-word-limit :rows="2" /></el-form-item>
@@ -251,7 +364,7 @@ onMounted(async () => {
 
   <el-dialog v-model="detailDialog" title="设备详情" width="850px" class="device-dialog">
     <template v-if="detail">
-      <div class="device-detail-identity"><div><span>设备编号</span><strong>{{ detail.deviceCode }}</strong><small>{{ detail.productName }} · {{ detail.model || '未填写型号' }}</small></div><el-tag :type="statusTagType(detail.status)">{{ statusLabel(detail.status) }}</el-tag></div>
+      <div class="device-detail-identity"><div><span>设备编号</span><strong>{{ detail.deviceCode }}</strong><small>{{ detail.productName || detail.sourceProductName || '-' }} · {{ detail.model || detail.sourceModelName || '未填写型号' }}</small></div><el-tag :type="statusTagType(detail.status)">{{ statusLabel(detail.status) }}</el-tag></div>
       <h3>归属与状态</h3>
       <el-descriptions :column="2" border>
         <el-descriptions-item label="仓库归属">{{ detail.warehouseName || '尚未建立仓库库存' }}</el-descriptions-item>
@@ -259,13 +372,20 @@ onMounted(async () => {
         <el-descriptions-item label="归属部门">{{ detail.departmentName || '未分配' }}</el-descriptions-item>
         <el-descriptions-item label="使用人">{{ detail.userName || '未分配' }}</el-descriptions-item>
         <el-descriptions-item label="保管人">{{ detail.custodianName || '未分配' }}</el-descriptions-item>
+        <el-descriptions-item label="台账管理人员">{{ detail.reportedManagerName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="台账存放位置">{{ detail.reportedLocationName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="来源部门原文">{{ detail.sourceDepartmentName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="来源使用人原文">{{ detail.sourceUserName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="来源保管人原文">{{ detail.sourceCustodianName || '-' }}</el-descriptions-item>
       </el-descriptions>
       <h3>设备标识与产品</h3>
       <el-descriptions :column="2" border>
         <el-descriptions-item label="设备编号">{{ detail.deviceCode }}</el-descriptions-item>
-        <el-descriptions-item label="产品">{{ detail.productName }}</el-descriptions-item>
+        <el-descriptions-item label="产品">{{ detail.productName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="品牌">{{ detail.brandName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="型号">{{ detail.model || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="来源产品">{{ detail.sourceProductName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="来源型号">{{ detail.sourceModelName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="规格">{{ detail.specification || '-' }}</el-descriptions-item>
         <el-descriptions-item label="SN">{{ detail.serialNumber || '-' }}</el-descriptions-item>
         <el-descriptions-item label="MAC">{{ detail.macAddress || '-' }}</el-descriptions-item>
@@ -288,6 +408,12 @@ onMounted(async () => {
           <div v-if="item.fromDepartmentId !== item.toDepartmentId" class="muted">部门：{{ item.fromDepartmentName || '未分配' }} → {{ item.toDepartmentName || '未分配' }}</div>
           <div v-if="item.fromUserId !== item.toUserId" class="muted">使用人：{{ item.fromUserName || '未分配' }} → {{ item.toUserName || '未分配' }}</div>
           <div v-if="item.fromCustodianId !== item.toCustodianId" class="muted">保管人：{{ item.fromCustodianName || '未分配' }} → {{ item.toCustodianName || '未分配' }}</div>
+          <div v-if="item.fromWarehouseId !== item.toWarehouseId" class="muted">仓库：{{ item.fromWarehouseName || '未设置' }} → {{ item.toWarehouseName || '未设置' }}</div>
+          <div v-if="item.fromSourceDepartmentName !== item.toSourceDepartmentName" class="muted">来源部门原文：{{ item.fromSourceDepartmentName || '未记录' }} → {{ item.toSourceDepartmentName || '未记录' }}</div>
+          <div v-if="item.fromSourceUserName !== item.toSourceUserName" class="muted">来源使用人原文：{{ item.fromSourceUserName || '未记录' }} → {{ item.toSourceUserName || '未记录' }}</div>
+          <div v-if="item.fromSourceCustodianName !== item.toSourceCustodianName" class="muted">来源保管人原文：{{ item.fromSourceCustodianName || '未记录' }} → {{ item.toSourceCustodianName || '未记录' }}</div>
+          <div v-if="item.fromReportedManagerName !== item.toReportedManagerName" class="muted">台账管理人员：{{ item.fromReportedManagerName || '未记录' }} → {{ item.toReportedManagerName || '未记录' }}</div>
+          <div v-if="item.fromReportedLocationName !== item.toReportedLocationName" class="muted">台账存放位置：{{ item.fromReportedLocationName || '未记录' }} → {{ item.toReportedLocationName || '未记录' }}</div>
           <div class="muted">操作人：{{ item.operatorName || '-' }}</div>
         </el-timeline-item>
       </el-timeline>
@@ -302,6 +428,7 @@ onMounted(async () => {
 .device-filters .filter-extra :deep(.el-form-item) { margin: 0; }
 .device-filters .filter-extra :deep(.el-select) { width: 190px; }
 .device-list-panel { min-width: 0; }
+.source-tag { margin-left: 6px; vertical-align: middle; }
 .device-detail-identity { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 17px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); }
 .device-detail-identity > div { display: grid; gap: 4px; }.device-detail-identity span, .device-detail-identity small { color: var(--text-muted); }.device-detail-identity strong { font-size: 20px; }
 .device-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; margin-top: 16px; }

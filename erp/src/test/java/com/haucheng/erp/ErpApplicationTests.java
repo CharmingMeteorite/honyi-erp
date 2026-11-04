@@ -60,6 +60,8 @@ class ErpApplicationTests {
 	void knownVueRouteForwardsButUnknownApiAndAssetsDoNot() throws Exception {
 		mockMvc.perform(get("/assets/devices"))
 				.andExpect(status().isOk());
+		mockMvc.perform(get("/data-import/business"))
+				.andExpect(status().isOk());
 		mockMvc.perform(get("/api/missing-phase10d"))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value(40400));

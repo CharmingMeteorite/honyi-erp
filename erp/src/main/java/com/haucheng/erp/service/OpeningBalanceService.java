@@ -207,13 +207,16 @@ public class OpeningBalanceService {
     }
 
     private void recordDeviceOpening(AssetDevice device, InvOpeningBalance opening) {
+        String warehouseName = warehouseService.getById(opening.getWarehouseId()).getWarehouseName();
         AssetDeviceHistory history = new AssetDeviceHistory();
         history.setDeviceId(device.getId()); history.setEventType("OPENING_BALANCE");
         history.setFromStatus(device.getStatus()); history.setToStatus(device.getStatus());
         history.setFromDepartmentId(device.getDepartmentId()); history.setToDepartmentId(device.getDepartmentId());
         history.setFromUserId(device.getUserId()); history.setToUserId(device.getUserId());
         history.setFromCustodianId(device.getCustodianId()); history.setToCustodianId(device.getCustodianId());
-        history.setDetail("期初单 " + opening.getOpeningNo() + "；仓库：未设置 -> " + opening.getWarehouseId());
+        history.setFromWarehouseId(device.getWarehouseId()); history.setToWarehouseId(opening.getWarehouseId());
+        history.setBusinessType("OPENING_BALANCE"); history.setBusinessNo(opening.getOpeningNo());
+        history.setDetail("期初单 " + opening.getOpeningNo() + "；仓库：未设置 -> " + warehouseName);
         history.setOperatorUserId(CurrentUserContext.require().getUserId()); history.setRequestId(operationLog.currentRequestId());
         devices.insertHistory(history);
     }

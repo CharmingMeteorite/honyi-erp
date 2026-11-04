@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { UploadFilled, RefreshRight, Document } from '@element-plus/icons-vue'
 import { api, downloadAttachment } from '../lib/api.js'
 import { hasPermission } from '../lib/auth.js'
+import { createRequestId } from '../lib/request-id.js'
 
 const props = defineProps({ businessType: String, businessId: Number })
 const rows = ref([]), busy = ref(false), actionId = ref(null), error = ref(''), input = ref(null)
@@ -29,7 +30,7 @@ async function upload(event) {
   if (file.size === 0 || file.size > limit) { ElMessage.error('文件须非空且不超过 20 MiB'); return }
   busy.value = true
   try {
-    await api.uploadAttachment(props.businessType, props.businessId, file, crypto.randomUUID())
+    await api.uploadAttachment(props.businessType, props.businessId, file, createRequestId())
     ElMessage.success('上传完成'); await load()
   } catch (e) { ElMessage.error(e.message) } finally { busy.value = false }
 }

@@ -44,6 +44,8 @@ npm run dev
 
 在 Windows PowerShell 中用 Java 17、Node.js 22.18+ 运行 `./scripts/build-release.ps1`。脚本执行 `npm ci`、前端 build、指定开发库 Flyway 校验、完整 Maven 测试与 `clean package`，再核查 JAR 内容、SHA-256，将可上传的 JAR 放入 Git 忽略的 `.local/releases/`，并从本地配置生成独立的 `config/application.properties`。该文件含真实凭据，不能打进 JAR 或提交到 Git；部署时须显式指定其位置及 `prod` profile。配置模板为 [.env.release.example](.env.release.example)。手动上传、启动、健康检查、备份和恢复步骤见 [部署指南](docs/deployment-guide.md) 与 [运维手册](docs/operations-runbook.md)。本仓库不自动远程部署服务器。
 
+需要本地一键完成发布构建并启动时，可运行 `./scripts/build-and-run.ps1`，或双击/命令行运行 `./scripts/build-and-run.cmd`。它会先执行完整的 `build-release.ps1`，然后使用 `.local/releases/config/application.properties` 启动最新 JAR；配置仍在 JAR 外。默认前台监听 `http://localhost:8080`，按 Ctrl+C 停止。开发环境已存在发布产物时可用 `./scripts/build-and-run.ps1 -SkipBuild`，后台启动使用 `-Background`，端口用 `-Port 8081` 覆盖。脚本会检查 Java 17、端口占用以及 JAR 中的前端静态资源，不会自动停止其他进程或连接远程服务器。
+
 ## Phase 0 / Phase 1 基础 API
 
 - `GET /health`

@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../../lib/api.js'
+import { createRequestId } from '../../lib/request-id.js'
 import { authState, hasPermission } from '../../lib/auth.js'
 import { statusTagType } from '../../lib/status.js'
 import AttachmentPanel from '../../components/AttachmentPanel.vue'
@@ -44,7 +45,7 @@ async function open(row, onlyDetail = false) {
     const data = row ? await api.inventoryOrder(props.kind, row.id) : null
     editingId.value = row?.id || null; readOnly.value = onlyDetail || (data && !editable(data)); detail.value = data
     Object.assign(form, data ? { clientRequestId: data.clientRequestId, version: data.version, warehouseId: data.warehouseId, remark: data.remark, items: data.items }
-      : { clientRequestId: crypto.randomUUID(), version: null, warehouseId: null, remark: '', items: [newItem()] })
+      : { clientRequestId: createRequestId(), version: null, warehouseId: null, remark: '', items: [newItem()] })
     if (data && !warehouses.value.some(w => w.id === data.warehouseId)) warehouses.value.push({ id: data.warehouseId, warehouseName: data.warehouseName })
     visible.value = true
     if (!readOnly.value) await searchProducts()

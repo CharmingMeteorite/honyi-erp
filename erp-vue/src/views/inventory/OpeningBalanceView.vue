@@ -1,7 +1,9 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { api } from '../../lib/api.js'
+import { Download, Upload } from '@element-plus/icons-vue'
+import { api, downloadStockImportTemplate } from '../../lib/api.js'
+import { createRequestId } from '../../lib/request-id.js'
 import { authState } from '../../lib/auth.js'
 const rows = ref([]), total = ref(0), loading = ref(false), saving = ref(false), completingId = ref(null)
 const loadError = ref('')
@@ -12,6 +14,8 @@ const form = reactive({ clientRequestId: '', warehouseId: null, remark: '', item
 const deviceDialog = ref(false), deviceRows = ref([]), deviceTotal = ref(0), deviceLoading = ref(false), deviceItem = ref(null)
 const deviceSearch = reactive({ keyword: '', page: 1, size: 20 })
 const selectedDevices = ref([])
+const importDialog = ref(false), importFile = ref(null), importPreview = ref(null)
+const importPreviewLoading = ref(false), importing = ref(false), importRequestId = ref('')
 async function searchWarehouses(keyword = '') {
   try { warehouses.value = (await api.inventoryWarehouses({ keyword, size: 100 })).list } catch (e) { ElMessage.error(e.message) }
 }
@@ -29,7 +33,7 @@ async function open(row, detail = false) {
   try {
     const data = row ? await api.opening(row.id) : null
     editingId.value = row?.id || null; readOnly.value = detail || data?.status === 'COMPLETED'
-    Object.assign(form, data ? { clientRequestId: data.clientRequestId, warehouseId: data.warehouseId, remark: data.remark, items: data.items } : { clientRequestId: crypto.randomUUID(), warehouseId: null, remark: '', items: [newItem()] })
+    Object.assign(form, data ? { clientRequestId: data.clientRequestId, warehouseId: data.warehouseId, remark: data.remark, items: data.items } : { clientRequestId: createRequestId(), warehouseId: null, remark: '', items: [newItem()] })
     if (data && !warehouses.value.some(w => w.id === data.warehouseId)) warehouses.value.push({ id: data.warehouseId, warehouseName: data.warehouseName })
     visible.value = true
     if (!readOnly.value) await searchProducts()
@@ -75,11 +79,42 @@ async function complete(row) {
     await api.completeOpening(row.id); ElMessage.success('期初库存已建立'); await load()
   } catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message) } finally { completingId.value = null }
 }
+async function downloadImportTemplate() {
+  try { await downloadStockImportTemplate() } catch (e) { ElMessage.error(e.message) }
+}
+function openImport() {
+  importFile.value = null; importPreview.value = null; importRequestId.value = ''
+  importDialog.value = true
+}
+async function selectImportFile(uploadFile) {
+  const file = uploadFile.raw
+  if (!file) return
+  if (!file.name.toLowerCase().endsWith('.xlsx')) { ElMessage.warning('请选择系统提供的 .xlsx 模板'); return }
+  importFile.value = file
+  importPreview.value = null
+  importRequestId.value = createRequestId()
+  importPreviewLoading.value = true
+  try { importPreview.value = await api.previewStockImport(file) }
+  catch (e) { ElMessage.error(e.message) } finally { importPreviewLoading.value = false }
+}
+async function confirmImport() {
+  if (!importFile.value || !importPreview.value?.importable || importing.value) return
+  try {
+    await ElMessageBox.confirm(
+      `将为仓库 ${importPreview.value.warehouseName} 创建并完成期初单，导入 ${importPreview.value.rowCount} 条物资明细。期初数量会加到现有库存，不会覆盖余额。`,
+      '确认导入库存', { type: 'warning' })
+    importing.value = true
+    const opening = await api.importStockWorkbook(importFile.value, importRequestId.value, importPreview.value.fileSha256)
+    importDialog.value = false
+    ElMessage.success(`库存已导入，期初单号：${opening.openingNo}`)
+    await load()
+  } catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message) } finally { importing.value = false }
+}
 onMounted(() => { load(); searchWarehouses() })
 </script>
 <template>
   <div class="page">
-    <div class="page-head"><div><h2>期初库存</h2><p class="page-subtitle">创建和确认仓库初始库存，完成后记录库存流水</p></div><el-button v-if="canWrite" type="primary" @click="open()">新增期初单</el-button></div>
+    <div class="page-head"><div><h2>期初库存</h2><p class="page-subtitle">创建和确认仓库初始库存，完成后记录库存流水</p></div><div class="page-actions"><el-button v-if="canWrite" @click="downloadImportTemplate"><el-icon><Download /></el-icon>下载导入模板</el-button><el-button v-if="canWrite" @click="openImport"><el-icon><Upload /></el-icon>导入库存</el-button><el-button v-if="canWrite" type="primary" @click="open()">新增期初单</el-button></div></div>
     <el-alert title="用于登记系统启用时的已有库存。数量型物资填写数量，设备型物资选择具体设备。请核对已有期初单，避免把同一批数量型库存录入不同单据。" :closable="false" />
     <div class="filter-bar business-filters"><el-select v-model="filters.warehouseId" filterable remote :remote-method="searchWarehouses" clearable placeholder="全部仓库"><el-option v-for="w in warehouses" :key="w.id" :value="w.id" :label="w.warehouseName" /></el-select><el-select v-model="filters.status" clearable placeholder="全部状态"><el-option value="DRAFT" label="待完成" /><el-option value="COMPLETED" label="已完成" /></el-select><div class="filter-actions"><el-button type="primary" :loading="loading" @click="filters.page = 1; load()">查询期初单</el-button><el-button @click="Object.assign(filters, { warehouseId: null, status: '', page: 1 }); load()">重置</el-button></div></div>
     <el-alert v-if="loadError" type="error" :title="loadError" :closable="false" show-icon />
@@ -100,6 +135,39 @@ onMounted(() => { load(); searchWarehouses() })
       <el-pagination v-model:current-page="deviceSearch.page" :page-size="deviceSearch.size" :total="deviceTotal" layout="total, prev, pager, next" @current-change="loadDevices" />
       <template #footer><el-button @click="deviceDialog = false">取消</el-button><el-button type="primary" @click="applyDevices">确认选择</el-button></template>
     </el-dialog>
+    <el-dialog v-model="importDialog" title="Excel 导入库存" width="min(920px, 96vw)" :close-on-click-modal="false">
+      <el-alert type="info" :closable="false" show-icon title="一个文件只导入一个仓库；仓库和物资必须已建档。数量型物资填写数量，设备型物资需先建档设备并填写设备编号。期初数量会增加库存余额并生成库存流水。" />
+      <div class="import-file-row">
+        <el-upload :auto-upload="false" :show-file-list="false" accept=".xlsx" :on-change="selectImportFile">
+          <el-button><el-icon><Upload /></el-icon>选择 Excel 文件</el-button>
+        </el-upload>
+        <span v-if="importFile" class="file-name">{{ importFile.name }}</span>
+      </div>
+      <div v-if="importPreviewLoading" class="import-loading">正在校验工作簿…</div>
+      <template v-else-if="importPreview">
+        <div class="import-summary">
+          <span>仓库：<strong>{{ importPreview.warehouseName || '未识别' }}</strong></span>
+          <span>物资行：<strong>{{ importPreview.rowCount }}</strong></span>
+          <span>空白行：<strong>{{ importPreview.skippedBlankRows }}</strong></span>
+          <span>错误：<strong>{{ importPreview.errorCount }}</strong></span>
+        </div>
+        <el-alert v-if="importPreview.importable" type="success" :closable="false" title="校验通过，可以导入" />
+        <el-alert v-else type="error" :closable="false" title="请修正以下问题后重新选择文件" />
+        <el-table v-if="importPreview.rows.length" :data="importPreview.rows" max-height="280" class="import-preview-table">
+          <el-table-column prop="excelRow" label="Excel 行" width="90" />
+          <el-table-column prop="productCode" label="物资编码" min-width="145" />
+          <el-table-column prop="productName" label="物资名称" min-width="170" show-overflow-tooltip />
+          <el-table-column label="类型" width="100"><template #default="{ row }">{{ row.productType === 'DEVICE' ? '设备' : row.productType === 'QUANTITY' ? '数量' : '—' }}</template></el-table-column>
+          <el-table-column label="导入数量" width="130"><template #default="{ row }">{{ row.quantity }} {{ row.unitName || '' }}</template></el-table-column>
+          <el-table-column prop="deviceCount" label="设备数" width="90" />
+        </el-table>
+        <el-table v-if="importPreview.errors.length" :data="importPreview.errors" max-height="210" class="import-errors-table">
+          <el-table-column prop="excelRow" label="Excel 行" width="90" />
+          <el-table-column prop="message" label="校验问题" min-width="300" show-overflow-tooltip />
+        </el-table>
+      </template>
+      <template #footer><el-button @click="importDialog = false">关闭</el-button><el-button type="primary" :loading="importing" :disabled="!importPreview?.importable || importPreviewLoading" @click="confirmImport">确认导入</el-button></template>
+    </el-dialog>
   </div>
 </template>
 
@@ -107,4 +175,12 @@ onMounted(() => { load(); searchWarehouses() })
 .page-subtitle { margin: 7px 0 0; color: var(--text-secondary); font-size: 13px; }
 .filter-bar .el-input, .filter-bar .el-select { width: 220px; }
 .el-pagination { margin-top: 16px; }
+.page-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.import-file-row { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; }
+.file-name { max-width: 65%; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.import-loading { padding: 28px 0; color: var(--text-secondary); text-align: center; }
+.import-summary { display: flex; gap: 22px; flex-wrap: wrap; padding: 12px 0; color: var(--text-secondary); }
+.import-summary strong { color: var(--text-primary); }
+.import-preview-table, .import-errors-table { margin-top: 12px; }
+@media (max-width: 700px) { .page-actions { width: 100%; } .page-actions .el-button { flex: 1; } }
 </style>

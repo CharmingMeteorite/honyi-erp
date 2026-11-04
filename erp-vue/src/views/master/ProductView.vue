@@ -53,7 +53,7 @@ async function openDetail(row) {
 }
 async function save() {
   if (saving.value) return
-  if (!form.productName?.trim() || !form.productCode?.trim()) { ElMessage.warning('请填写物资编码和名称'); return }
+  if (!form.productName?.trim()) { ElMessage.warning('请填写物资名称'); return }
   saving.value = true
   try {
     if (editing.value) await api.updateProduct(editing.value, form)
@@ -79,7 +79,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="page-heading"><div><h1>物资档案</h1><p>维护编码、分类、型号和库存管理属性。</p></div><el-button v-if="hasPermission('system.product.create')" type="primary" @click="open()">新增物资</el-button></div>
+  <div class="page-heading"><div><h1>物资档案</h1><p>维护名称、分类、型号和库存管理属性，编码由系统自动生成。</p></div><el-button v-if="hasPermission('system.product.create')" type="primary" @click="open()">新增物资</el-button></div>
   <section class="product-panel">
     <div class="filter-bar business-filters">
       <el-input v-model="query.code" clearable placeholder="物资编码" @keyup.enter="query.page=1;load()" />
@@ -109,7 +109,7 @@ onMounted(async () => {
   <el-dialog v-model="dialog" :title="editing ? '编辑物资' : '新增物资'" width="700px" :close-on-click-modal="false">
     <el-form label-width="100px" class="product-form business-form">
       <h3>基础信息</h3>
-      <el-form-item label="物资编码" required><el-input v-model="form.productCode" maxlength="64" /></el-form-item>
+      <el-form-item label="物资编码"><el-input v-if="editing" v-model="form.productCode" disabled /><span v-else class="code-hint">保存后自动生成，例如 WL000001</span></el-form-item>
       <el-form-item label="物资名称" required><el-input v-model="form.productName" maxlength="100" /></el-form-item>
       <el-form-item label="分类"><el-select v-model="form.categoryId" filterable><el-option v-for="item in categories.filter(item => item.status)" :key="item.id" :label="item.categoryName" :value="item.id" /></el-select></el-form-item>
       <el-form-item label="品牌"><el-select v-model="form.brandId" filterable><el-option v-for="item in brands" :key="item.id" :label="item.brandName" :value="item.id" /></el-select></el-form-item>
@@ -153,6 +153,7 @@ onMounted(async () => {
 .product-form .el-select { width: 100%; }
 .product-checks, .stock-config { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .stock-config label { display: grid; gap: 5px; color: var(--text-secondary); font-size: 12px; }
+.code-hint { color: var(--text-secondary); font-size: 13px; }
 .detail-identity { display: flex; align-items: start; justify-content: space-between; padding: 18px; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: 8px; }
 .detail-identity div { display: grid; gap: 5px; }
 .detail-identity small { color: var(--text-muted); }

@@ -6,6 +6,7 @@ import com.haucheng.erp.dto.*;
 import com.haucheng.erp.entity.*;
 import com.haucheng.erp.exception.BusinessException;
 import com.haucheng.erp.mapper.*;
+import com.haucheng.erp.utils.BusinessTime;
 import com.haucheng.erp.vo.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -98,7 +99,7 @@ public class AssetServiceOrderService {
         } else if ("warranty".equals(kind)) {
             if (!Set.of("IN_STOCK","IN_USE","REPAIRING","PENDING_EXCHANGE").contains(device.getStatus())) throw BusinessException.conflict("当前设备状态不能申请保修");
             order.setWarrantyStartAt(device.getWarrantyStartAt()); order.setWarrantyEndAt(device.getWarrantyEndAt());
-            order.setWarrantyStatus(warrantyStatus(order, LocalDateTime.now()));
+            order.setWarrantyStatus(warrantyStatus(order, BusinessTime.now()));
         } else {
             if (!"PENDING_EXCHANGE".equals(device.getStatus()) || device.getWarehouseId() != null) throw BusinessException.conflict("旧设备必须处于无正常库存归属的待换货状态");
             AssetServiceOrder repair = orders.selectFailedRepair(device.getId());
@@ -148,7 +149,7 @@ public class AssetServiceOrderService {
         if (Set.of("submit","cancel").contains(action)) ensureOwner(order); else ensureStaff();
         if ("submit".equals(action)) {
             requireState(order,"DRAFT"); verifyDevices(kind,order,false);
-            order.setStatus("SUBMITTED"); order.setSubmittedAt(LocalDateTime.now());
+            order.setStatus("SUBMITTED"); order.setSubmittedAt(BusinessTime.now());
         } else if ("cancel".equals(action)) {
             requireState(order,"DRAFT","SUBMITTED","ACCEPTED");
             order.setStatus("CANCELLED"); release(kind,id);
@@ -171,14 +172,14 @@ public class AssetServiceOrderService {
 
     private void repairAction(AssetServiceOrder order,String action,AssetServiceActionRequest request) {
         switch (action) {
-            case "accept" -> { requireState(order,"SUBMITTED"); verifyDevices("repair",order,false); order.setStatus("ACCEPTED"); order.setHandlerUserId(currentId()); order.setAcceptedAt(LocalDateTime.now()); }
+            case "accept" -> { requireState(order,"SUBMITTED"); verifyDevices("repair",order,false); order.setStatus("ACCEPTED"); order.setHandlerUserId(currentId()); order.setAcceptedAt(BusinessTime.now()); }
             case "start" -> {
                 requireState(order,"ACCEPTED"); AssetDevice device=verifyDevices("repair",order,false);
                 AssetDevice before=copyDevice(device);
                 if (order.getOriginalWarehouseId()!=null) adjustStock(order,device,order.getOriginalWarehouseId(),-1,"REPAIR_OUT");
                 device.setStatus("REPAIRING"); device.setWarehouseId(null); changeDevice(before,device,"REPAIR",order,"送修");
                 if (order.getOriginalWarehouseId()!=null) consistency(order.getOriginalWarehouseId(),order.getProductId());
-                order.setStatus("REPAIRING"); order.setSentAt(LocalDateTime.now());
+                order.setStatus("REPAIRING"); order.setSentAt(BusinessTime.now());
             }
             case "complete", "unrepairable" -> {
                 requireState(order,"REPAIRING"); requireResult(request);
@@ -192,21 +193,21 @@ public class AssetServiceOrderService {
                 }
                 changeDevice(before,device,"REPAIR",order,request.getResult());
                 if (order.getOriginalWarehouseId()!=null) consistency(order.getOriginalWarehouseId(),order.getProductId());
-                order.setCompletedAt(LocalDateTime.now()); release("repair",order.getId());
+                order.setCompletedAt(BusinessTime.now()); release("repair",order.getId());
             }
             case "close" -> { requireState(order,"COMPLETED","UNREPAIRABLE"); order.setStatus("CLOSED"); }
             default -> throw BusinessException.badRequest("不支持的维修动作");
         }
-        order.setProcessedAt(LocalDateTime.now());
+        order.setProcessedAt(BusinessTime.now());
     }
 
     private void warrantyAction(AssetServiceOrder order,String action,AssetServiceActionRequest request) {
         switch(action) {
-            case "accept" -> { requireState(order,"SUBMITTED"); order.setStatus("ACCEPTED"); order.setHandlerUserId(currentId()); order.setAcceptedAt(LocalDateTime.now()); }
+            case "accept" -> { requireState(order,"SUBMITTED"); order.setStatus("ACCEPTED"); order.setHandlerUserId(currentId()); order.setAcceptedAt(BusinessTime.now()); }
             case "approve", "paid-repair", "reject" -> {
                 requireState(order,"ACCEPTED"); requireResult(request);
                 if (!"reject".equals(action) && (orders.countActiveRepair(order.getDeviceId())>0 || orders.countActiveExchange(order.getDeviceId())>0)) throw BusinessException.conflict("设备已进入互斥的维修或换货流程");
-                if ("approve".equals(action) && !"VALID".equals(warrantyStatus(order,LocalDateTime.now()))) throw BusinessException.conflict("当前不在保修期内，请明确拒绝或转自费维修");
+                if ("approve".equals(action) && !"VALID".equals(warrantyStatus(order,BusinessTime.now()))) throw BusinessException.conflict("当前不在保修期内，请明确拒绝或转自费维修");
                 order.setApproverUserId(currentId());
                 order.setDecision("reject".equals(action)?"REJECTED":"approve".equals(action)?"WARRANTY":"PAID_REPAIR");
                 order.setStatus("reject".equals(action)?"REJECTED":"APPROVED");
@@ -222,11 +223,11 @@ public class AssetServiceOrderService {
                 requireState(order,"APPROVED"); requireResult(request);
                 AssetServiceOrder repair=orders.selectWarrantyRepair(order.getId());
                 if (repair==null || !Set.of("COMPLETED","UNREPAIRABLE","CLOSED").contains(repair.getStatus())) throw BusinessException.conflict("关联维修尚未完成处理");
-                order.setStatus("COMPLETED"); order.setCompletedAt(LocalDateTime.now());
+                order.setStatus("COMPLETED"); order.setCompletedAt(BusinessTime.now());
             }
             default -> throw BusinessException.badRequest("不支持的保修动作");
         }
-        order.setProcessedAt(LocalDateTime.now());
+        order.setProcessedAt(BusinessTime.now());
     }
 
     private void exchangeAction(AssetServiceOrder order,String action,AssetServiceActionRequest request) {
@@ -250,11 +251,11 @@ public class AssetServiceOrderService {
                 changeDevice(beforeOld,old,"EXCHANGE",order,"旧设备交回："+order.getReason());
                 changeDevice(beforeNext,next,"EXCHANGE",order,"替换 "+old.getDeviceCode()+"："+order.getReason());
                 consistency(order.getNewWarehouseId(),order.getProductId()); release("exchange",order.getId());
-                order.setStatus("COMPLETED"); order.setExecutorUserId(currentId()); order.setCompletedAt(LocalDateTime.now());
+                order.setStatus("COMPLETED"); order.setExecutorUserId(currentId()); order.setCompletedAt(BusinessTime.now());
             }
             default -> throw BusinessException.badRequest("不支持的换货动作");
         }
-        order.setProcessedAt(LocalDateTime.now());
+        order.setProcessedAt(BusinessTime.now());
     }
 
     private AssetDevice verifyDevices(String kind,AssetServiceOrder order,boolean repairing) {

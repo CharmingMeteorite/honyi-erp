@@ -5,6 +5,7 @@ import com.haucheng.erp.dto.LoginRequest;
 import com.haucheng.erp.entity.SysUser;
 import com.haucheng.erp.exception.BusinessException;
 import com.haucheng.erp.mapper.AuthMapper;
+import com.haucheng.erp.utils.BusinessTime;
 import com.haucheng.erp.vo.CurrentUserView;
 import com.haucheng.erp.vo.LoginView;
 import com.haucheng.erp.vo.TokenUserView;
@@ -44,7 +45,7 @@ public class AuthService {
             throw BusinessException.forbidden("账号已停用");
         }
         String token = generateToken();
-        LocalDateTime expiresAt = LocalDateTime.now().plusHours(tokenHours);
+        LocalDateTime expiresAt = BusinessTime.now().plusHours(tokenHours);
         authMapper.deleteExpiredTokens();
         authMapper.insertToken(hashToken(token), user.getId(), expiresAt);
         authMapper.updateLastLogin(user.getId());

@@ -32,5 +32,6 @@ public interface WarehouseMapper {
     @Options(useGeneratedKeys = true, keyProperty = "id") int insert(WhWarehouse warehouse);
     @Update("UPDATE wh_warehouses SET warehouse_code=#{warehouseCode},warehouse_name=#{warehouseName},remark=#{remark} WHERE id=#{id}")
     int update(WhWarehouse warehouse);
+    @Update("UPDATE wh_warehouses SET warehouse_code=#{code} WHERE id=#{id}") int updateCode(@Param("id") Long id, @Param("code") String code);
     @Update("UPDATE wh_warehouses SET status=#{status} WHERE id=#{id}") int updateStatus(@Param("id") Long id, @Param("status") Boolean status);
 }

@@ -34,6 +34,8 @@ public interface StockMapper {
     int ensureStock(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId);
     @Select("SELECT * FROM inv_stocks WHERE warehouse_id=#{warehouseId} AND product_id=#{productId} FOR UPDATE")
     InvStock selectForUpdate(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId);
+    @Select("SELECT * FROM inv_stocks WHERE warehouse_id=#{warehouseId} AND product_id=#{productId}")
+    InvStock selectByWarehouseAndProduct(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId);
     @Update("UPDATE inv_stocks SET quantity=quantity+#{delta} WHERE id=#{id} AND quantity=#{before} AND quantity+#{delta}>=locked_quantity AND quantity+#{delta}>=0")
     int addQuantity(@Param("id") Long id, @Param("before") BigDecimal before, @Param("delta") BigDecimal delta);
     @Select("<script>SELECT s.*,w.warehouse_code,w.warehouse_name,p.product_code,p.product_name,p.product_type,(s.quantity-s.locked_quantity) available_quantity FROM inv_stocks s JOIN wh_warehouses w ON w.id=s.warehouse_id JOIN md_products p ON p.id=s.product_id " + STOCK_FILTER + " ORDER BY s.id DESC LIMIT #{pagination.size} OFFSET #{pagination.offset}</script>")

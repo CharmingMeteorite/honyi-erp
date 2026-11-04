@@ -106,8 +106,8 @@ public final class ReportSqlProvider {
     }
 
     private static String device() {
-        return select("FROM asset_devices d JOIN md_products p ON p.id=d.product_id "
-                + "JOIN md_categories c ON c.id=p.category_id JOIN md_brands br ON br.id=p.brand_id "
+        return select("FROM asset_devices d LEFT JOIN md_products p ON p.id=d.product_id "
+                + "LEFT JOIN md_categories c ON c.id=p.category_id LEFT JOIN md_brands br ON br.id=p.brand_id "
                 + "LEFT JOIN wh_warehouses w ON w.id=d.warehouse_id LEFT JOIN sys_department dep ON dep.id=d.department_id "
                 + "LEFT JOIN sys_user u ON u.id=d.user_id WHERE 1=1 " + scope("d.department_id")
                 + "<if test='scopeSelf!=null'> AND (d.user_id=#{scopeSelf} OR d.custodian_id=#{scopeSelf})</if>",

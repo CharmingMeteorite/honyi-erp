@@ -12,6 +12,7 @@ public class SpaController {
             "/master-data/brands", "/master-data/products", "/inventory/stocks",
             "/inventory/ledgers", "/inventory/inbounds", "/inventory/outbounds",
             "/inventory/stocktakes", "/inventory/openings", "/apply/requisitions",
+            "/data-import/business",
             "/assets/repairs", "/assets/warranties", "/assets/exchanges",
             "/assets/devices", "/assets/qr"})
     public String page() {

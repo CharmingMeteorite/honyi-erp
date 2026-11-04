@@ -7,6 +7,7 @@ import com.haucheng.erp.auth.RequirePermission; import com.haucheng.erp.common.*
  @PutMapping("/{id}") @RequirePermission("system.user.update") public ApiResponse<UserView> update(@PathVariable Long id,@Valid @RequestBody UserUpdateRequest r){return ApiResponse.success(service.update(id,r));}
  @PostMapping("/{id}/disable") @RequirePermission("system.user.disable") public ApiResponse<Void> disable(@PathVariable Long id){service.status(id,false);return ApiResponse.success();}
  @PostMapping("/{id}/enable") @RequirePermission("system.user.disable") public ApiResponse<Void> enable(@PathVariable Long id){service.status(id,true);return ApiResponse.success();}
+ @DeleteMapping("/{id}") @RequirePermission("system.user.delete") public ApiResponse<Void> delete(@PathVariable Long id){service.delete(id);return ApiResponse.success();}
  @PostMapping("/{id}/reset-password") @RequirePermission("system.user.reset-password") public ApiResponse<Void> reset(@PathVariable Long id,@Valid @RequestBody PasswordResetRequest r){service.reset(id,r);return ApiResponse.success();}
  @PutMapping("/{id}/roles") @RequirePermission("system.user.roles") public ApiResponse<Void> roles(@PathVariable Long id,@Valid @RequestBody UserRolesRequest r){service.roles(id,r.getRoleIds());return ApiResponse.success();}
 }

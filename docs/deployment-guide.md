@@ -13,6 +13,8 @@ $env:JAVA_HOME = 'C:\path\to\jdk-17'
 
 脚本先 `npm ci`、`npm run build`，再运行 Flyway validate、完整 Maven test 和 `mvnw.cmd clean package`（package 再运行测试），检查 JAR 可执行入口、后端类、依赖及前端 HTML/JS/CSS。失败即停止；发布文件仅放在 Git 忽略的 `.local/releases/`，输出绝对路径、字节数、Git 短提交与 SHA-256。脚本还根据当前本地配置生成 `.local/releases/config/application.properties`，其中含真实数据库和 MinIO 凭据，必须当作密钥文件保管；它不会进入 JAR 或 Git。不可直接跳过前端构建后使用旧 `target/`。前端大 chunk 警告不影响构建，但应列入后续性能优化。
 
+如果需要在本机完成构建后立即启动，可运行 `./scripts/build-and-run.ps1`（或 `./scripts/build-and-run.cmd`）。脚本默认前台启动最新 `.local/releases/` JAR，使用外部 `config/application.properties`、`prod` profile 和 8080 端口；`-Background` 可改为后台运行，`-Port 8081` 可指定其他端口，`-SkipBuild` 仅用于已有发布 JAR 的启动。脚本启动前检查 Java 17、端口占用、JAR 可读性以及 `static/index.html`、前端 JS/CSS 和后端入口；不会停止其他进程，也不会远程部署。
+
 ## 上传前核对与配置
 
 当前已获授权验证的目标是 `192.168.1.247` 上的 1Panel `erp` 容器，主机端口 8090 映射到容器 8080；域名、TLS 和正式发布窗口仍未确认。本仓库不包含自动远程部署脚本。手动确认目标 Java 17、可用端口、MySQL/MinIO 的实际目标与权限、ERP 专属私有 bucket、磁盘空间和上版 JAR/配置留存。对发布文件再次核对路径、大小、SHA-256、Git 提交；上传后在服务器重新计算 SHA-256 并比较。不要把本机 `.env` 原样带到其他环境。

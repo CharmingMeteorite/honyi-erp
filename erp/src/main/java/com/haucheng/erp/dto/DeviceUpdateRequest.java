@@ -15,6 +15,8 @@ public class DeviceUpdateRequest {
     private Long custodianId;
     @Null(message = "仓库归属由期初库存或后续库存业务控制") private Long warehouseId;
     @Null(message = "当前阶段不支持设置库位") private Long locationId;
+    @Size(max = 150, message = "台账管理人员不能超过150个字符") private String reportedManagerName;
+    @Size(max = 255, message = "台账存放位置不能超过255个字符") private String reportedLocationName;
     private LocalDateTime purchaseAt;
     private LocalDateTime inboundAt;
     private LocalDateTime firstUseAt;

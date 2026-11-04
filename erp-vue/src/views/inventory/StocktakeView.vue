@@ -4,6 +4,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Refresh, View, Edit, Check, Close } from '@element-plus/icons-vue'
 import { api } from '../../lib/api.js'
+import { createRequestId } from '../../lib/request-id.js'
 import { authState, hasPermission } from '../../lib/auth.js'
 import { statusTagType } from '../../lib/status.js'
 
@@ -42,7 +43,7 @@ async function openEditor(row) {
     Object.assign(form, data ? {
       clientRequestId: data.clientRequestId, warehouseId: data.warehouseId, version: data.version,
       remark: data.remark || '', productIds: data.items.map(item => item.productId),
-    } : { clientRequestId: crypto.randomUUID(), warehouseId: null, version: null, remark: '', productIds: [] })
+    } : { clientRequestId: createRequestId(), warehouseId: null, version: null, remark: '', productIds: [] })
     await Promise.all([searchWarehouses(), searchProducts()])
     if (data && !warehouses.value.some(w => w.id === data.warehouseId)) warehouses.value.push({ id: data.warehouseId, warehouseName: data.warehouseName })
     if (data) data.items.forEach(item => {

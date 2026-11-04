@@ -8,6 +8,7 @@ import com.haucheng.erp.mapper.AuthMapper;
 import com.haucheng.erp.service.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -25,6 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@EnabledIfEnvironmentVariable(named = "ERP_MYSQL_TEST", matches = "true")
 @SpringBootTest(properties = {
         "spring.datasource.url=${DB_URL}", "spring.datasource.username=${DB_USERNAME}",
         "spring.datasource.password=${DB_PASSWORD}", "spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
@@ -48,6 +50,7 @@ class Phase2MySqlRegressionTests {
 
     @Test
     void createsQuantityAndDeviceProductsAndEnforcesMasterDataGuards() {
+        long initialProductCount = products.getPage(null, null, null, null, null, null, null, 1, 20).getTotal();
         String suffix = UUID.randomUUID().toString().replace("-", "");
         CategoryRequest category = new CategoryRequest(); category.setCategoryCode("C" + suffix); category.setCategoryName("分类" + suffix);
         var root = categories.create(category);
@@ -70,7 +73,7 @@ class Phase2MySqlRegressionTests {
         products.updateStatus(quantityView.getId(), false);
         assertFalse(products.getById(quantityView.getId()).getStatus());
         assertEquals("DEVICE", products.create(device).getProductType());
-        assertEquals(2, products.getPage(null, null, null, null, null, null, null, 1, 20).getTotal());
+        assertEquals(initialProductCount + 2, products.getPage(null, null, null, null, null, null, null, 1, 20).getTotal());
 
         categories.updateStatus(root.getId(), false);
         assertThrows(BusinessException.class, () -> products.create(product("P-X" + suffix, "禁用分类" + suffix, root.getId(), brandEntity.getId(), unitEntity.getId(), "QUANTITY")));

@@ -33,6 +33,13 @@ public class DeviceView {
     private Long warehouseId;
     private String warehouseName;
     private Long locationId;
+    private String reportedManagerName;
+    private String reportedLocationName;
+    private String sourceProductName;
+    private String sourceModelName;
+    private String sourceDepartmentName;
+    private String sourceUserName;
+    private String sourceCustodianName;
     private LocalDateTime purchaseAt;
     private LocalDateTime inboundAt;
     private LocalDateTime firstUseAt;

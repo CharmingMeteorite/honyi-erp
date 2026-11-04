@@ -6,12 +6,19 @@ import com.haucheng.erp.common.PageResult;
 import com.haucheng.erp.dto.OpeningBalanceRequest;
 import com.haucheng.erp.service.OpeningBalanceService;
 import com.haucheng.erp.service.StockService;
+import com.haucheng.erp.service.InventoryStockImportService;
 import com.haucheng.erp.service.InventoryOptionService;
 import com.haucheng.erp.service.WarehouseService;
 import com.haucheng.erp.vo.*;
 import jakarta.validation.Valid;
+import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 @RestController
@@ -22,6 +29,7 @@ public class StockController {
     private final OpeningBalanceService openings;
     private final InventoryOptionService options;
     private final WarehouseService warehouses;
+    private final InventoryStockImportService stockImports;
 
     @GetMapping("/options/warehouses") @RequirePermission({"inventory.stock.view", "inventory.stock.opening", "inventory.stock.ledger"})
     public ApiResponse<PageResult<WarehouseView>> warehouseOptions(@RequestParam(required = false) String keyword, @RequestParam(required = false) Boolean status, @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) { return ApiResponse.success(warehouses.getPage(keyword, status, page, size)); }
@@ -46,4 +54,28 @@ public class StockController {
     public ApiResponse<OpeningBalanceView> updateOpening(@PathVariable Long id, @Valid @RequestBody OpeningBalanceRequest request) { return ApiResponse.success(openings.update(id, request)); }
     @PostMapping("/openings/{id}/complete") @RequirePermission("inventory.stock.opening")
     public ApiResponse<OpeningBalanceView> completeOpening(@PathVariable Long id) { return ApiResponse.success(openings.complete(id)); }
+
+    @GetMapping("/openings/import-template") @RequirePermission("inventory.stock.opening")
+    public ResponseEntity<byte[]> stockImportTemplate() {
+        byte[] bytes = stockImports.createTemplate();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("库存期初导入模板.xlsx", StandardCharsets.UTF_8).build().toString())
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(bytes.length).body(bytes);
+    }
+
+    @PostMapping(value = "/openings/import-preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequirePermission("inventory.stock.opening")
+    public ApiResponse<InventoryStockImportPreviewView> previewStockImport(@RequestPart("file") MultipartFile file) {
+        return ApiResponse.success(stockImports.preview(file));
+    }
+
+    @PostMapping(value = "/openings/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequirePermission("inventory.stock.opening")
+    public ApiResponse<OpeningBalanceView> importStock(@RequestPart("file") MultipartFile file,
+                                                       @RequestParam String clientRequestId,
+                                                       @RequestParam String expectedSha256) {
+        return ApiResponse.success(stockImports.importWorkbook(file, clientRequestId, expectedSha256));
+    }
 }

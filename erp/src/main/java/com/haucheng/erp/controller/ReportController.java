@@ -4,10 +4,10 @@ import com.haucheng.erp.auth.RequirePermission;
 import com.haucheng.erp.common.ApiResponse;
 import com.haucheng.erp.dto.ReportRequest;
 import com.haucheng.erp.service.ReportService;
+import com.haucheng.erp.utils.BusinessTime;
 import com.haucheng.erp.vo.ReportPageView;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -36,7 +36,7 @@ public class ReportController {
     @GetMapping("/{type}/export")
     public ResponseEntity<byte[]> export(@PathVariable String type, @Valid ReportRequest request) {
         byte[] content = reports.export(type, request);
-        String name = NAMES.get(type) + "报表_" + LocalDate.now() + ".xlsx";
+        String name = NAMES.get(type) + "报表_" + BusinessTime.today() + ".xlsx";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name, StandardCharsets.UTF_8).build().toString())
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))

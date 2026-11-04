@@ -6,7 +6,7 @@ import {
   House, Search, DataAnalysis, User, OfficeBuilding, Key, Lock, Monitor,
   Bell, Box, Collection, Goods, Coin, Tickets, Document, List, Tools,
   Printer, Expand, Fold, ArrowDown, Grid, Van, ShoppingCart, Files,
-  RefreshRight, Setting, Warning, ArrowRight
+    RefreshRight, Setting, Warning, ArrowRight, UploadFilled
 } from '@element-plus/icons-vue'
 import { authState, logout, hasPermission } from '../lib/auth.js'
 import { api } from '../lib/api.js'
@@ -30,6 +30,11 @@ const groups = [
     { path: '/master-data/brands', label: '品牌管理', icon: Collection, permission: 'system.brand.view' },
     { path: '/master-data/units', label: '计量单位', icon: Coin, permission: 'system.unit.view' },
     { path: '/system/warehouses', label: '仓库管理', icon: Box, permission: 'system.warehouse.view' },
+    { path: '/data-import/business', label: '数据导入中心', icon: UploadFilled, permissions: [
+      'system.department.create', 'system.warehouse.create', 'system.category.create',
+      'system.brand.create', 'system.unit.create', 'system.product.create',
+      'system.device.create', 'inventory.stock.opening'
+    ] },
   ] },
   { key: 'inventory', label: '仓储业务', icon: Box, items: [
     { path: '/inventory/stocks', label: '库存查询', icon: Collection, permission: 'inventory.stock.view' },

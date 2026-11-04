@@ -14,6 +14,7 @@ import com.haucheng.erp.entity.SysPermission; import com.haucheng.erp.entity.Sys
  @Select("SELECT COUNT(*) FROM sys_user_role WHERE role_id=#{id}") int countUsers(@Param("id") Long id);
  @Insert("INSERT INTO sys_role(role_code,role_name,description,data_scope,status) VALUES(#{roleCode},#{roleName},#{description},#{dataScope},#{status})") @Options(useGeneratedKeys=true,keyProperty="id") int insert(SysRole role);
  @Update("UPDATE sys_role SET role_code=#{roleCode},role_name=#{roleName},description=#{description},data_scope=#{dataScope},status=#{status} WHERE id=#{id}") int update(SysRole role);
+ @Update("UPDATE sys_role SET role_code=#{code} WHERE id=#{id}") int updateCode(@Param("id") Long id,@Param("code") String code);
  @Update("UPDATE sys_role SET status=#{status} WHERE id=#{id}") int updateStatus(@Param("id") Long id,@Param("status") Boolean status);
  @Delete("DELETE FROM sys_role WHERE id=#{id}") int deleteById(Long id);
  @Delete("DELETE FROM sys_role_permission WHERE role_id=#{id}") int deletePermissions(@Param("id") Long id);

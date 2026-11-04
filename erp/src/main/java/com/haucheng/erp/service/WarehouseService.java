@@ -8,6 +8,7 @@ import com.haucheng.erp.entity.WhWarehouse;
 import com.haucheng.erp.exception.BusinessException;
 import com.haucheng.erp.mapper.WarehouseMapper;
 import com.haucheng.erp.mapper.DepartmentMapper;
+import com.haucheng.erp.utils.BusinessCodeGenerator;
 import java.util.Objects;
 import com.haucheng.erp.vo.WarehouseView;
 import lombok.RequiredArgsConstructor;
@@ -37,16 +38,24 @@ public class WarehouseService {
     @Transactional
     public WarehouseView create(WarehouseRequest request) {
         scope.ensureDepartment(request.getDepartmentId());
-        String code = required(request.getWarehouseCode());
-        String name = required(request.getWarehouseName());
+        boolean generateCode = trim(request.getWarehouseCode()) == null;
+        String code = generateCode ? BusinessCodeGenerator.temporary("CK") : trim(request.getWarehouseCode());
+        String name = required(request.getWarehouseName(), "仓库名称不能为空");
         ensureUnique(code, name, null);
         WhWarehouse warehouse = new WhWarehouse();
         warehouse.setWarehouseCode(code);
         warehouse.setWarehouseName(name);
         warehouse.setRemark(trim(request.getRemark()));
+        warehouse.setStatus(request.getStatus() == null || request.getStatus());
         if (request.getDepartmentId() != null && departments.countActive(request.getDepartmentId()) == 0) throw BusinessException.badRequest("仓库所属部门不存在或已停用");
         warehouse.setDepartmentId(request.getDepartmentId());
         mapper.insert(warehouse);
+        if (generateCode) {
+            String generatedCode = BusinessCodeGenerator.unique("CK", warehouse.getId(),
+                    candidate -> mapper.selectByCode(candidate, warehouse.getId()) != null);
+            mapper.updateCode(warehouse.getId(), generatedCode);
+            warehouse.setWarehouseCode(generatedCode);
+        }
         operationLog.record("WAREHOUSE_CREATE", String.valueOf(warehouse.getId()), "创建仓库");
         return getById(warehouse.getId());
     }
@@ -57,8 +66,8 @@ public class WarehouseService {
         WhWarehouse old = mapper.selectByIdForUpdate(id);
         if (old == null) throw BusinessException.notFound("仓库不存在");
         scope.ensureDepartment(old.getDepartmentId());
-        String code = required(request.getWarehouseCode());
-        String name = required(request.getWarehouseName());
+        String code = old.getWarehouseCode();
+        String name = required(request.getWarehouseName(), "仓库名称不能为空");
         ensureUnique(code, name, id);
         WhWarehouse warehouse = new WhWarehouse();
         warehouse.setId(id);
@@ -102,9 +111,9 @@ public class WarehouseService {
         return view;
     }
 
-    private String required(String value) {
+    private String required(String value, String message) {
         String normalized = trim(value);
-        if (normalized == null) throw BusinessException.badRequest("仓库编码和名称不能为空");
+        if (normalized == null) throw BusinessException.badRequest(message);
         return normalized;
     }
 

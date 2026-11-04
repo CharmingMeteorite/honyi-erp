@@ -18,6 +18,7 @@ public interface OpeningBalanceMapper {
     @Insert("INSERT INTO inv_opening_balances(opening_no,client_request_id,warehouse_id,status,remark,operator_user_id,request_id) VALUES(#{openingNo},#{clientRequestId},#{warehouseId},'DRAFT',#{remark},#{operatorUserId},#{requestId})")
     @Options(useGeneratedKeys = true, keyProperty = "id") int insert(InvOpeningBalance opening);
     @Select("SELECT * FROM inv_opening_balances WHERE id=#{id}") InvOpeningBalance selectById(@Param("id") Long id);
+    @Select("SELECT * FROM inv_opening_balances WHERE client_request_id=#{clientRequestId}") InvOpeningBalance selectByClientRequestId(@Param("clientRequestId") String clientRequestId);
     @Select("SELECT * FROM inv_opening_balances WHERE id=#{id} FOR UPDATE") InvOpeningBalance selectByIdForUpdate(@Param("id") Long id);
     @Update("UPDATE inv_opening_balances SET warehouse_id=#{warehouseId},remark=#{remark} WHERE id=#{id} AND status='DRAFT'")
     int updateDraft(InvOpeningBalance opening);

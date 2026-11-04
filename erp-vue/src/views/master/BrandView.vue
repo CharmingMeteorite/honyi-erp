@@ -22,7 +22,7 @@ function open(row = null) {
 }
 async function save() {
   if (saving.value) return
-  if (!form.brandCode?.trim() || !form.brandName?.trim()) { ElMessage.warning('请填写品牌编码和名称'); return }
+  if (!form.brandName?.trim()) { ElMessage.warning('请填写品牌名称'); return }
   saving.value = true
   try {
     if (editing.value) await api.updateBrand(editing.value, form)
@@ -40,7 +40,7 @@ async function toggle(row) {
 onMounted(load)
 </script>
 <template>
-  <div class="page-heading"><div><h1>品牌管理</h1><p>维护物资品牌编码、名称和启用状态。</p></div><el-button v-if="hasPermission('system.brand.create')" type="primary" @click="open()">新增品牌</el-button></div>
+  <div class="page-heading"><div><h1>品牌管理</h1><p>维护物资品牌名称和启用状态，编码由系统自动生成。</p></div><el-button v-if="hasPermission('system.brand.create')" type="primary" @click="open()">新增品牌</el-button></div>
   <el-card>
     <div class="result-heading"><strong>品牌列表</strong><span>共 {{ rows.length }} 项</span></div>
     <el-table v-loading="loading" :data="rows" empty-text="暂无品牌">
@@ -53,7 +53,7 @@ onMounted(load)
   </el-card>
   <el-dialog v-model="dialog" :title="editing ? '编辑品牌' : '新增品牌'" width="520px">
     <el-form label-width="90px" class="business-form">
-      <el-form-item label="品牌编码" required><el-input v-model="form.brandCode" maxlength="64" /></el-form-item>
+      <el-form-item label="品牌编码"><el-input v-if="editing" v-model="form.brandCode" disabled /><span v-else class="code-hint">保存后自动生成，例如 PP000001</span></el-form-item>
       <el-form-item label="品牌名称" required><el-input v-model="form.brandName" maxlength="100" /></el-form-item>
       <el-form-item label="备注"><el-input v-model="form.remark" type="textarea" :rows="3" /></el-form-item>
       <el-form-item label="状态"><el-switch v-model="form.status" active-text="启用" inactive-text="停用" /></el-form-item>
@@ -61,3 +61,6 @@ onMounted(load)
     <template #footer><el-button @click="dialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存</el-button></template>
   </el-dialog>
 </template>
+<style scoped>
+.code-hint { color: var(--text-secondary); font-size: 13px; }
+</style>

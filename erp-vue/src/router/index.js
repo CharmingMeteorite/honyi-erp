@@ -27,12 +27,18 @@ import StocktakeView from '../views/inventory/StocktakeView.vue'
 import AssetServiceOrderView from '../views/asset/AssetServiceOrderView.vue'
 import QrView from '../views/asset/QrView.vue'
 import NotificationView from '../views/NotificationView.vue'
+import BusinessImportView from '../views/data/BusinessImportView.vue'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', component: LoginView, meta: { guest: true } },
     { path: '/', component: AppLayout, children: [
       { path: '', component: DashboardView }, { path: 'query', component: GlobalQueryView }, { path: 'reports', component: ReportView }, { path: 'system', component: SystemView },
+      { path: 'data-import/business', component: BusinessImportView, meta: { permissions: [
+        'system.department.create', 'system.warehouse.create', 'system.category.create',
+        'system.brand.create', 'system.unit.create', 'system.product.create',
+        'system.device.create', 'inventory.stock.opening'
+      ] } },
       { path: 'notifications', component: NotificationView, meta: { permission: 'notification.view' } },
       { path: 'system/users', component: UserView, meta: { permission: 'system.user.view' } },
       { path: 'system/departments', component: DepartmentView, meta: { permission: 'system.department.view' } },
@@ -64,6 +70,7 @@ router.beforeEach(async (to) => {
   if (to.meta.guest && authState.token) return '/'
   if (!to.meta.guest && !['/403', '/404'].includes(to.path) && !authState.token) return '/login'
   if (to.meta.permission && !hasPermission(to.meta.permission)) return '/403'
+  if (to.meta.permissions && !to.meta.permissions.some(hasPermission)) return '/403'
   return true
 })
 window.addEventListener('erp:unauthorized', () => { clearSession(); if (router.currentRoute.value.path !== '/login') router.push('/login') })

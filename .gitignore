@@ -57,3 +57,8 @@
 *.db
 *.sqlite
 *.sqlite3
+
+# Local delivery material, one-off operator scripts and source workbooks.
+/manual/
+/manual-tools/
+/*.xlsx

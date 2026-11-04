@@ -11,6 +11,7 @@ import com.haucheng.erp.mapper.RoleMapper;
 import com.haucheng.erp.mapper.UserMapper;
 import com.haucheng.erp.vo.UserView;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -127,6 +128,35 @@ public class UserService {
         users.updateStatus(id, enabled);
         if (!enabled) auth.deleteUserTokens(id);
         operationLog.record(enabled ? "USER_ENABLE" : "USER_DISABLE", String.valueOf(id), enabled ? "启用用户" : "停用用户");
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        requirePermission("system.user.delete");
+        // 锁定目标账号，避免并发修改账号及新增外键引用与删除交错。
+        SysUser user = users.selectByIdForUpdate(id);
+        if (user == null) throw BusinessException.notFound("用户不存在");
+        ensureDataAccess(user);
+        if (CurrentUserContext.require().getUserId().equals(id)) {
+            throw BusinessException.conflict("不能删除当前登录账号");
+        }
+        if (users.selectRoles(id).stream().anyMatch(role -> "SYSTEM_ADMIN".equals(role.getRoleCode()))) {
+            throw BusinessException.conflict("系统管理员账号不能删除");
+        }
+        List<String> blockers = users.selectDeletionBlockers(id);
+        if (!blockers.isEmpty()) {
+            throw BusinessException.conflict("用户关联了" + String.join("、", blockers) + "，不能删除，请使用停用");
+        }
+        auth.deleteUserTokens(id);
+        users.deleteRoles(id);
+        try {
+            if (users.deleteById(id) != 1) throw BusinessException.conflict("用户状态已变化，请刷新后重试");
+        } catch (DataIntegrityViolationException ex) {
+            // 新增引用或后续业务表的外键仍由数据库兜底，整笔事务回滚。
+            throw BusinessException.conflict("用户已被其他业务引用，不能删除，请使用停用");
+        }
+        operationLog.record("USER_DELETE", String.valueOf(id),
+                "删除用户：" + user.getUsername() + "（" + user.getRealName() + "）");
     }
 
     @Transactional

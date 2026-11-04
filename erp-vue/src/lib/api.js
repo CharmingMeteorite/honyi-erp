@@ -46,6 +46,55 @@ export async function downloadReport(type, params = {}) {
   link.remove()
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
 }
+export async function downloadStockImportTemplate() {
+  const headers = new Headers({ Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const token = localStorage.getItem('erp_access_token')
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(`${API_BASE_URL}/api/inventory/openings/import-template`, { headers })
+  if (response.status === 401) window.dispatchEvent(new CustomEvent('erp:unauthorized'))
+  if (response.status === 403) window.dispatchEvent(new CustomEvent('erp:forbidden'))
+  if (!response.ok) {
+    let payload = null
+    try { payload = await response.json() } catch { payload = null }
+    throw responseError(response, payload, '模板下载失败')
+  }
+  const objectUrl = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = '库存期初导入模板.xlsx'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+}
+export async function downloadBusinessImportTemplate() {
+  const headers = new Headers({ Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const token = localStorage.getItem('erp_access_token')
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(`${API_BASE_URL}/api/data-import/business/template`, { headers })
+  if (response.status === 401) window.dispatchEvent(new CustomEvent('erp:unauthorized'))
+  if (response.status === 403) window.dispatchEvent(new CustomEvent('erp:forbidden'))
+  if (!response.ok) {
+    let payload = null
+    try { payload = await response.json() } catch { payload = null }
+    throw responseError(response, payload, '模板下载失败')
+  }
+  return response.blob()
+}
+export async function downloadBusinessImportResult(id) {
+  const headers = new Headers({ Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const token = localStorage.getItem('erp_access_token')
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(`${API_BASE_URL}/api/data-import/business/batches/${id}/result`, { headers })
+  if (response.status === 401) window.dispatchEvent(new CustomEvent('erp:unauthorized'))
+  if (response.status === 403) window.dispatchEvent(new CustomEvent('erp:forbidden'))
+  if (!response.ok) {
+    let payload = null
+    try { payload = await response.json() } catch { payload = null }
+    throw responseError(response, payload, '结果下载失败')
+  }
+  return response.blob()
+}
 export async function downloadAttachment(id, preview = false) {
   const headers = new Headers({ Accept: '*/*' })
   const token = localStorage.getItem('erp_access_token')
@@ -61,6 +110,27 @@ export async function downloadAttachment(id, preview = false) {
   return response.blob()
 }
 export const api = {
+  reconcileDeviceLocations: (file, productId, productConfirmationRef, confirmations = [], authorizeSourceDisplayValues = false) => {
+    const form = new FormData()
+    form.set('file', file)
+    if (productId) form.set('productId', productId)
+    if (productConfirmationRef) form.set('productConfirmationRef', productConfirmationRef)
+    form.set('confirmations', new Blob([JSON.stringify(confirmations)], { type: 'application/json' }))
+    form.set('authorizeSourceDisplayValues', String(authorizeSourceDisplayValues))
+    return request('/api/assets/devices/location-workbook-reconcile', { method: 'POST', body: form })
+  },
+  importDeviceLocations: (file, productId, snapshotDate, expectedSha256, requestKey, productConfirmationRef, confirmations = [], authorizeSourceDisplayValues = false) => {
+    const form = new FormData()
+    form.set('file', file)
+    if (productId) form.set('productId', productId)
+    form.set('snapshotDate', snapshotDate); form.set('expectedSha256', expectedSha256)
+    form.set('requestKey', requestKey)
+    if (productConfirmationRef) form.set('productConfirmationRef', productConfirmationRef)
+    form.set('confirmations', new Blob([JSON.stringify(confirmations)], { type: 'application/json' }))
+    form.set('authorizeSourceDisplayValues', String(authorizeSourceDisplayValues))
+    return request('/api/assets/devices/location-workbook-import', { method: 'POST', body: form })
+  },
+  deviceLocationBatch: requestKey => request(`/api/assets/devices/location-import-batches/${encodeURIComponent(requestKey)}`),
   attachments: (businessType, businessId) => request(`/api/attachments?${query({ businessType, businessId })}`),
   uploadAttachment: (businessType, businessId, file, clientRequestId) => {
     const form = new FormData()
@@ -117,6 +187,7 @@ export const api = {
   user: (id) => request(`/api/system/users/${id}`),
   createUser: (data) => request('/api/system/users', { method: 'POST', body: JSON.stringify(data) }),
   updateUser: (id, data) => request(`/api/system/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteUser: (id) => request(`/api/system/users/${id}`, { method: 'DELETE' }),
   userStatus: (id, enabled) => request(`/api/system/users/${id}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' }),
   resetPassword: (id, data) => request(`/api/system/users/${id}/reset-password`, { method: 'POST', body: JSON.stringify(data) }),
   roles: () => request('/api/system/roles'),
@@ -155,4 +226,32 @@ export const api = {
   createOpening: (data) => request('/api/inventory/openings', { method: 'POST', body: JSON.stringify(data) }),
   updateOpening: (id, data) => request(`/api/inventory/openings/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   completeOpening: (id) => request(`/api/inventory/openings/${id}/complete`, { method: 'POST' }),
+  previewStockImport: (file) => {
+    const form = new FormData()
+    form.set('file', file)
+    return request('/api/inventory/openings/import-preview', { method: 'POST', body: form })
+  },
+  importStockWorkbook: (file, clientRequestId, expectedSha256) => {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('clientRequestId', clientRequestId)
+    form.set('expectedSha256', expectedSha256)
+    return request('/api/inventory/openings/import', { method: 'POST', body: form })
+  },
+  previewBusinessImport: (file, snapshotDate) => {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('snapshotDate', snapshotDate)
+    return request('/api/data-import/business/preview', { method: 'POST', body: form })
+  },
+  applyBusinessImport: (file, snapshotDate, expectedSha256, clientRequestId) => {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('snapshotDate', snapshotDate)
+    form.set('expectedSha256', expectedSha256)
+    form.set('clientRequestId', clientRequestId)
+    return request('/api/data-import/business/apply', { method: 'POST', body: form })
+  },
+  businessImports: (params = {}) => request(`/api/data-import/business/batches?${query(params)}`),
+  businessImport: (id) => request(`/api/data-import/business/batches/${id}`),
 }
