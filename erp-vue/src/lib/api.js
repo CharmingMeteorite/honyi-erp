@@ -1,8 +1,10 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
 function responseError(response, payload, prefix = '请求失败') {
   const requestId = response.headers.get('X-Request-Id')
-  const error = new Error(payload?.message || `${prefix}（${response.status}）`)
-  if (requestId) error.message += ` · request_id: ${requestId}`
+  const message = typeof payload?.message === 'string' && payload.message.trim()
+    ? payload.message.trim()
+    : `${prefix}（${response.status}）`
+  const error = new Error(message)
   error.status = response.status
   error.code = payload?.code
   error.requestId = requestId
