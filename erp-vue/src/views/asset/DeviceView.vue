@@ -285,12 +285,12 @@ onMounted(async () => {
       <el-table-column label="设备编号" min-width="104" show-overflow-tooltip><template #default="{ row }"><strong class="record-code">{{ row.deviceCode }}</strong></template></el-table-column>
       <el-table-column label="产品" min-width="150" show-overflow-tooltip><template #default="{ row }"><span class="record-name">{{ row.productName || row.sourceProductName || '-' }}</span><el-tag v-if="!row.productName && row.sourceProductName" size="small" type="info" class="source-tag">来源</el-tag></template></el-table-column>
       <el-table-column label="型号" min-width="76" show-overflow-tooltip><template #default="{ row }">{{ row.model || row.sourceModelName || '-' }}</template></el-table-column>
-      <el-table-column prop="reportedManagerName" label="台账管理人员" min-width="118" show-overflow-tooltip />
-      <el-table-column prop="reportedLocationName" label="台账存放位置" min-width="124" show-overflow-tooltip />
-      <el-table-column label="状态" min-width="84"><template #default="{ row }"><el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
-      <el-table-column prop="serialNumber" label="SN" min-width="92" show-overflow-tooltip />
-      <el-table-column prop="macAddress" label="MAC" min-width="104" show-overflow-tooltip />
-      <el-table-column prop="assetNo" label="固定资产编号" min-width="118" show-overflow-tooltip />
+      <el-table-column prop="reportedManagerName" label="台账管理人员" min-width="110" show-overflow-tooltip />
+      <el-table-column prop="reportedLocationName" label="台账存放位置" min-width="144" show-overflow-tooltip />
+      <el-table-column label="状态" width="80"><template #default="{ row }"><el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
+      <el-table-column prop="serialNumber" label="SN" width="96" show-overflow-tooltip />
+      <el-table-column prop="macAddress" label="MAC" width="120" show-overflow-tooltip />
+      <el-table-column prop="assetNo" label="固定资产编号" width="108" show-overflow-tooltip />
       <el-table-column prop="departmentName" label="部门" min-width="84" show-overflow-tooltip />
       <el-table-column prop="userName" label="使用人" min-width="84" show-overflow-tooltip />
       <el-table-column label="操作" width="176" fixed="right"><template #default="{ row }">
