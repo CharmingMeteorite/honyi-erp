@@ -194,6 +194,11 @@ export const api = {
   updateAssetServiceOrder: (kind, id, data) => request(`${api.assetServicePath(kind)}/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   assetServiceAction: (kind, id, action, data) => request(`${api.assetServicePath(kind)}/${id}/${action}`, { method: 'POST', body: JSON.stringify(data) }),
   assetServiceDeviceOptions: (kind, params = {}) => request(`${api.assetServicePath(kind)}/options/devices?${query(params)}`),
+  borrows: (params = {}) => request(`/api/assets/borrows?${query(params)}`),
+  borrow: (id) => request(`/api/assets/borrows/${id}`),
+  borrowDeviceOptions: (params = {}) => request(`/api/assets/borrows/options/devices?${query(params)}`),
+  createBorrow: (data) => request('/api/assets/borrows', { method: 'POST', body: JSON.stringify(data) }),
+  borrowAction: (id, action, data) => request(`/api/assets/borrows/${id}/${action}`, { method: 'POST', body: JSON.stringify(data) }),
 
   login: (data) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(data) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),

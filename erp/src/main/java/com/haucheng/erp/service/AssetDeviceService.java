@@ -34,7 +34,8 @@ public class AssetDeviceService {
     // Phase 3 只登记基础状态；借用、维修、调换、发货状态由后续单据动作接管。
     private static final Map<String, List<String>> TRANSITIONS = Map.of(
             "IN_STOCK", List.of("IN_USE", "SCRAPPED"),
-            "IN_USE", List.of("IN_STOCK", "SCRAPPED"));
+            "IN_USE", List.of("IN_STOCK", "SCRAPPED"),
+            "BORROWED", List.of("IN_USE", "IN_STOCK", "SCRAPPED"));
 
     private final AssetDeviceMapper devices;
     private final ProductMapper products;
@@ -267,6 +268,9 @@ public class AssetDeviceService {
         ensureWriteAccess(old.getDepartmentId());
         if (old.getWarehouseId() != null) throw BusinessException.conflict("已建立库存的设备须由后续库存单据改变状态");
         if (devices.countRequisitionHistory(id) > 0) throw BusinessException.conflict("已领用设备的状态须由业务单据变更");
+        if ("BORROWED".equals(old.getStatus()) && devices.countOpenBorrow(id) > 0) {
+            throw BusinessException.conflict("该设备在未结借用单中，请通过归还流程处理");
+        }
         String target = trim(request.getStatus());
         String reason = trim(request.getReason());
         if (target == null || !STATUSES.contains(target)) throw BusinessException.badRequest("设备状态不正确");

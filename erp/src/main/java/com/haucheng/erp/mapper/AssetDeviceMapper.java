@@ -142,6 +142,8 @@ public interface AssetDeviceMapper {
     Long selectInventoryClaim(@Param("id") Long id);
     @Select("SELECT COUNT(*) FROM inv_order_device_claims WHERE device_id=#{id}")
     int countInventoryClaim(@Param("id") Long id);
+    @Select("SELECT COUNT(*) FROM asset_borrow_items i JOIN asset_borrow_orders o ON o.id=i.order_id WHERE i.device_id=#{id} AND o.status IN ('PENDING','APPROVED','BORROWED')")
+    int countOpenBorrow(@Param("id") Long id);
     @Select("SELECT COUNT(*) FROM asset_device_history WHERE device_id=#{id} AND business_type='REQUISITION'")
     int countRequisitionHistory(@Param("id") Long id);
     @Select("SELECT COUNT(*) FROM asset_device_history WHERE device_id=#{id} AND event_type='STATUS'") int countStatusHistory(@Param("id") Long id);

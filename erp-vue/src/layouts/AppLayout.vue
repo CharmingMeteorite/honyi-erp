@@ -51,6 +51,7 @@ const groups = [
     { path: '/assets/warranties', label: '保修管理', icon: Warning, permission: 'asset.warranty.view' },
     { path: '/assets/exchanges', label: '换货管理', icon: RefreshRight, permission: 'asset.exchange.view' },
     { path: '/assets/qr', label: '二维码与标签', icon: Printer, permission: 'asset.qr.view' },
+    { path: '/assets/borrows', label: '借用管理', icon: Tickets, permission: 'asset.borrow.view' },
   ] },
   { key: 'reports', label: '报表分析', icon: DataAnalysis, items: [
     { path: '/reports', label: '业务报表', icon: DataAnalysis, permissions: [

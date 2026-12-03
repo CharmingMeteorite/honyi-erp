@@ -26,6 +26,7 @@ import RequisitionView from '../views/inventory/RequisitionView.vue'
 import StocktakeView from '../views/inventory/StocktakeView.vue'
 import AssetServiceOrderView from '../views/asset/AssetServiceOrderView.vue'
 import QrView from '../views/asset/QrView.vue'
+import BorrowView from '../views/asset/BorrowView.vue'
 import NotificationView from '../views/NotificationView.vue'
 import BusinessImportView from '../views/data/BusinessImportView.vue'
 const router = createRouter({
@@ -61,6 +62,7 @@ const router = createRouter({
       { path: 'assets/exchanges', component: AssetServiceOrderView, props: { kind: 'exchange' }, meta: { permission: 'asset.exchange.view' } },
       { path: 'assets/devices', component: DeviceView, meta: { permission: 'system.device.view' } },
       { path: 'assets/qr', component: QrView, meta: { permission: 'asset.qr.view' } },
+      { path: 'assets/borrows', component: BorrowView, meta: { permission: 'asset.borrow.view' } },
     ] },
     { path: '/403', component: ForbiddenView }, { path: '/404', component: NotFoundView }, { path: '/:pathMatch(.*)*', redirect: '/404' },
   ],
