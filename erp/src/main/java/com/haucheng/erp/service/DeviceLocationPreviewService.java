@@ -5,6 +5,7 @@ import com.haucheng.erp.vo.DeviceLocationPreviewView;
 import com.haucheng.erp.vo.DeviceLocationPreviewView.Issue;
 import com.haucheng.erp.vo.DeviceLocationPreviewView.PreviewRow;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,11 +18,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFCell;
+import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -33,6 +38,56 @@ public class DeviceLocationPreviewService {
     private static final int MAX_RECORDS = 5_000;
     private static final String SHEET_NAME = "工作表1";
     private static final List<String> HEADERS = List.of("序号", "产品名称", "编号", "管理人员", "存放位置");
+
+    public byte[] createTemplate() {
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet(SHEET_NAME);
+            CellStyle header = workbook.createCellStyle();
+            header.setFillForegroundColor(IndexedColors.DARK_TEAL.getIndex());
+            header.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            var font = workbook.createFont();
+            font.setBold(true);
+            font.setColor(IndexedColors.WHITE.getIndex());
+            header.setFont(font);
+            CellStyle text = workbook.createCellStyle();
+            text.setDataFormat(workbook.createDataFormat().getFormat("@"));
+            sheet.createRow(0).createCell(0).setCellValue("弘毅教具存放位置共享表格");
+            Row headerRow = sheet.createRow(1);
+            int[] widths = {8, 18, 22, 16, 30};
+            String[] hints = {
+                    "序号：正整数，仅作来源顺序记录，可留空。",
+                    "产品名称：台账原文，例如 可旺 或 HonyBot。",
+                    "编号：设备编号，必须填写；保持原样，不补零、不去空格。",
+                    "管理人员：台账管理人员原文，可留空。",
+                    "存放位置：台账存放位置原文，可留空。"
+            };
+            for (int column = 0; column < HEADERS.size(); column++) {
+                Cell cell = headerRow.createCell(column);
+                cell.setCellValue(HEADERS.get(column));
+                cell.setCellStyle(header);
+                sheet.setColumnWidth(column, widths[column] * 256);
+                if (column <= 2) sheet.setDefaultColumnStyle(column, text);
+                addHint(workbook, sheet, cell, column, hints[column]);
+            }
+            sheet.createFreezePane(0, 2);
+            workbook.write(output);
+            return output.toByteArray();
+        } catch (IOException ex) {
+            throw new IllegalStateException("教具位置台账模板生成失败", ex);
+        }
+    }
+
+    private void addHint(XSSFWorkbook workbook, Sheet sheet, Cell cell, int column, String text) {
+        XSSFClientAnchor anchor = (XSSFClientAnchor) workbook.getCreationHelper().createClientAnchor();
+        anchor.setCol1(column);
+        anchor.setCol2(column + 2);
+        anchor.setRow1(2);
+        anchor.setRow2(5);
+        var comment = sheet.createDrawingPatriarch().createCellComment(anchor);
+        comment.setAuthor("弘毅ERP");
+        comment.setString(workbook.getCreationHelper().createRichTextString(text));
+        cell.setCellComment(comment);
+    }
 
     public DeviceLocationPreviewView preview(MultipartFile file) {
         if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES) {
@@ -112,7 +167,7 @@ public class DeviceLocationPreviewService {
         if (header == null) throw BusinessException.badRequest("Excel缺少第2行表头");
         for (int column = 0; column < HEADERS.size(); column++) {
             if (!HEADERS.get(column).equals(value(header.getCell(column), formatter))) {
-                throw BusinessException.badRequest("Excel第2行表头与教具位置模板不一致");
+                throw BusinessException.badRequest("Excel第2行表头与教具位置模板不一致，应为：" + String.join("、", HEADERS));
             }
         }
         if (hasExtraValue(header, formatter)) {

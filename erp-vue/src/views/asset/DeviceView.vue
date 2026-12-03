@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '../../lib/api.js'
+import { api, downloadDeviceLocationTemplate } from '../../lib/api.js'
 import { createRequestId } from '../../lib/request-id.js'
 import { statusTagType } from '../../lib/status.js'
 import { hasPermission } from '../../lib/auth.js'
@@ -146,6 +146,18 @@ async function openLocationImport() {
   importDialog.value = true
   await searchProducts('', true)
 }
+async function downloadLocationTemplate() {
+  try {
+    const url = URL.createObjectURL(await downloadDeviceLocationTemplate())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = '教具位置台账模板.xlsx'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (e) { ElMessage.error(e.message) }
+}
 function chooseLocationFile(event) {
   importFile.value = event.target.files?.[0] || null
   importPreview.value = null
@@ -288,7 +300,7 @@ onMounted(async () => {
 
   <el-dialog v-model="importDialog" title="位置快照导入" width="min(960px, 96vw)" class="device-dialog">
     <el-form label-width="105px">
-      <el-form-item label="台账文件"><input type="file" accept=".xlsx" @change="chooseLocationFile" /></el-form-item>
+      <el-form-item label="台账文件"><input type="file" accept=".xlsx" @change="chooseLocationFile" /><el-button class="template-download" @click="downloadLocationTemplate">下载模板</el-button></el-form-item>
       <el-form-item label="设备产品（可留空）"><el-select v-model="importProductId" filterable remote clearable :remote-method="value => searchProducts(value, true)" placeholder="选择已有产品档案" @change="changeImportProduct"><el-option v-for="x in products" :key="x.id" :label="x.productName + ' / ' + (x.model || x.productCode)" :value="x.id" /></el-select></el-form-item>
       <el-form-item v-if="importProductId" label="产品确认依据"><el-input v-model="productConfirmationRef" maxlength="500" placeholder="业务确认记录编号或出处" @input="markImportPreviewStale" /></el-form-item>
       <el-form-item label="编号处理授权"><el-checkbox v-model="authorizeSourceDisplayValues" @change="markImportPreviewStale">按本次授权使用 Excel 原始显示值，不修剪空格或补零</el-checkbox></el-form-item>
@@ -423,6 +435,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.template-download { margin-left: 10px; }
 .device-filters .el-select { width: 190px; }
 .device-filters .keyword { width: min(390px, 100%); }
 .device-filters .filter-extra :deep(.el-form-item) { margin: 0; }

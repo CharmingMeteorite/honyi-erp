@@ -117,6 +117,39 @@ class DeviceLocationPreviewServiceTest {
                 .filter(issue -> "VALUE_TOO_LONG".equals(issue.getCode())).count());
     }
 
+    @Test
+    void generatedTemplateCanBePreviewedAsAnEmptyLedger() throws Exception {
+        byte[] bytes = service.createTemplate();
+
+        DeviceLocationPreviewView result = service.preview(new MockMultipartFile("file", "template.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes));
+
+        assertEquals("工作表1", result.getSheetName());
+        assertEquals(0, result.getRecordCount());
+        assertEquals(0, result.getSkippedBlankRows());
+        assertEquals(0, result.getErrorRows());
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new java.io.ByteArrayInputStream(bytes))) {
+            assertEquals(1, workbook.getNumberOfSheets());
+            assertEquals("工作表1", workbook.getSheetName(0));
+            List<String> headers = new ArrayList<>();
+            for (int column = 0; column < 5; column++) {
+                headers.add(workbook.getSheetAt(0).getRow(1).getCell(column).getStringCellValue());
+            }
+            assertEquals(List.of("序号", "产品名称", "编号", "管理人员", "存放位置"), headers);
+        }
+    }
+
+    @Test
+    void headerMismatchNamesTheExpectedColumns() throws Exception {
+        MockMultipartFile file = workbook(List.<String[]>of(), false,
+                "设备编号", "物资名称", "设备状态", "仓库名称", "存放位置");
+
+        BusinessException error = assertThrows(BusinessException.class, () -> service.preview(file));
+
+        assertEquals("Excel第2行表头与教具位置模板不一致，应为：序号、产品名称、编号、管理人员、存放位置",
+                error.getMessage());
+    }
+
     private MockMultipartFile workbook(List<String[]> records, boolean wrongSheet) throws IOException {
         return workbook(records, wrongSheet, "序号", "产品名称", "编号", "管理人员", "存放位置");
     }

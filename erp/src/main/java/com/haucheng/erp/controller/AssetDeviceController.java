@@ -20,6 +20,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.time.LocalDate;
 
@@ -65,6 +70,17 @@ public class AssetDeviceController {
 
     @GetMapping("/{id}") public ApiResponse<DeviceView> get(@PathVariable Long id) { return ApiResponse.success(service.getById(id)); }
     @GetMapping("/{id}/history") public ApiResponse<List<DeviceHistoryView>> history(@PathVariable Long id) { return ApiResponse.success(service.getHistory(id)); }
+    @GetMapping("/location-template")
+    @RequirePermission("system.device.create")
+    public ResponseEntity<byte[]> locationTemplate() {
+        byte[] bytes = locationPreview.createTemplate();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("教具位置台账模板.xlsx", StandardCharsets.UTF_8).build().toString())
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(bytes.length)
+                .body(bytes);
+    }
     @PostMapping(value = "/location-workbook-preview", consumes = "multipart/form-data")
     @RequirePermission("system.device.create")
     public ApiResponse<DeviceLocationPreviewView> previewLocationWorkbook(@RequestPart("file") MultipartFile file) {

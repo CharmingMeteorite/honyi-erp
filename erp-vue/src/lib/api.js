@@ -97,6 +97,20 @@ export async function downloadBusinessImportResult(id) {
   }
   return response.blob()
 }
+export async function downloadDeviceLocationTemplate() {
+  const headers = new Headers({ Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const token = localStorage.getItem('erp_access_token')
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(`${API_BASE_URL}/api/assets/devices/location-template`, { headers })
+  if (response.status === 401) window.dispatchEvent(new CustomEvent('erp:unauthorized'))
+  if (response.status === 403) window.dispatchEvent(new CustomEvent('erp:forbidden'))
+  if (!response.ok) {
+    let payload = null
+    try { payload = await response.json() } catch { payload = null }
+    throw responseError(response, payload, '模板下载失败')
+  }
+  return response.blob()
+}
 export async function downloadAttachment(id, preview = false) {
   const headers = new Headers({ Accept: '*/*' })
   const token = localStorage.getItem('erp_access_token')
