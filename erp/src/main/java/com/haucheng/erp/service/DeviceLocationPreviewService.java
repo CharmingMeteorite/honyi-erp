@@ -69,7 +69,6 @@ public class DeviceLocationPreviewService {
                 if (column <= 2) sheet.setDefaultColumnStyle(column, text);
                 addHint(workbook, sheet, cell, column, hints[column]);
             }
-            sheet.createFreezePane(0, 2);
             workbook.write(output);
             return output.toByteArray();
         } catch (IOException ex) {
