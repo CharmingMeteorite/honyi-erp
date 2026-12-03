@@ -332,8 +332,9 @@ onMounted(async () => {
           <el-table-column label="依据" min-width="170"><template #default="{ row }"><el-input v-if="codeDecisions[row.excelRow]?.status !== 'PENDING'" v-model="codeDecisions[row.excelRow].evidence" maxlength="500" @input="markImportPreviewStale" /></template></el-table-column>
         </el-table>
       </template>
+      <el-alert v-if="importPreviewStale" title="编号决定或导入参数已修改，请重新点击“核对 ERP”后再确认导入" type="warning" :closable="false" show-icon />
     </template>
-    <template #footer><el-button @click="importDialog = false">关闭</el-button><el-button type="primary" :loading="importBusy" :disabled="!importPreview?.importEnabled || importPreviewStale || !importProductId || !snapshotDate || !!importPreview?.batchNo" @click="importLocations">确认导入批次</el-button></template>
+    <template #footer><el-button @click="importDialog = false">关闭</el-button><el-button type="primary" :loading="importBusy" :disabled="!importPreview?.importEnabled || importPreviewStale || !snapshotDate || !!importPreview?.batchNo" @click="importLocations">确认导入批次</el-button></template>
   </el-dialog>
   <el-dialog v-model="dialog" :title="editing ? '编辑设备' : '新增设备'" width="760px" destroy-on-close class="device-dialog">
     <el-alert v-if="identityLocked" title="该设备已有状态历史，SN、MAC和固定资产编号已锁定。" type="info" :closable="false" />
