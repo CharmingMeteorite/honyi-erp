@@ -46,6 +46,7 @@ const statusDevice = ref(null)
 const formRef = ref(null)
 const filters = reactive({ keyword: '', status: '', productId: null, departmentId: null, userId: null, page: 1, size: 20 })
 const advancedCount = computed(() => [filters.productId, filters.departmentId, filters.userId].filter(Boolean).length)
+const showExtraColumns = ref(false)
 const empty = () => ({
   deviceCode: '', productId: null, serialNumber: '', macAddress: '', assetNo: '',
   departmentId: null, userId: null, custodianId: null, reportedManagerName: '', reportedLocationName: '', purchaseAt: null, inboundAt: null,
@@ -279,21 +280,21 @@ onMounted(async () => {
       <div v-show="advancedOpen" class="filter-extra"><el-form-item><el-select v-model="filters.productId" clearable filterable remote :remote-method="searchProducts" placeholder="搜索产品名称"><el-option v-for="x in filterProducts" :key="x.id" :label="x.productName + ' / ' + (x.model || x.productCode)" :value="x.id" /></el-select></el-form-item><el-form-item><el-select v-model="filters.departmentId" clearable filterable placeholder="归属部门"><el-option v-for="x in filterDepartments" :key="x.id" :label="x.departmentName" :value="x.id" /></el-select></el-form-item><el-form-item><el-select v-model="filters.userId" clearable filterable remote :remote-method="searchUsers" placeholder="使用人或保管人"><el-option v-for="x in filterUsers" :key="x.id" :label="personLabel(x)" :value="x.id" /></el-select></el-form-item></div>
     </el-form>
     <el-alert v-if="loadError" type="error" :title="loadError" :closable="false" show-icon />
-    <div class="result-heading"><strong>设备列表</strong><span v-if="!loading && !loadError">共 {{ total }} 台 · 当前页 {{ rows.length }} 台</span><span v-else-if="loading">正在查询设备…</span></div>
+    <div class="result-heading"><strong>设备列表</strong><span v-if="!loading && !loadError">共 {{ total }} 台 · 当前页 {{ rows.length }} 台</span><span v-else-if="loading">正在查询设备…</span><el-checkbox v-model="showExtraColumns" class="extra-columns">显示 SN / MAC / 资产编号</el-checkbox></div>
     <el-table v-loading="loading" :data="rows" row-key="id" :max-height="tableHeight" :empty-text="loadError ? '查询失败，请重试' : '当前范围内暂无设备'" @selection-change="items => selectedDeviceIds = items.map(item => item.id)">
-      <el-table-column v-if="hasPermission('asset.qr.print')" type="selection" width="48" />
-      <el-table-column label="设备编号" min-width="165" show-overflow-tooltip><template #default="{ row }"><strong class="record-code">{{ row.deviceCode }}</strong></template></el-table-column>
-      <el-table-column label="产品" min-width="180" show-overflow-tooltip><template #default="{ row }"><span class="record-name">{{ row.productName || row.sourceProductName || '-' }}</span><el-tag v-if="!row.productName && row.sourceProductName" size="small" type="info" class="source-tag">来源</el-tag></template></el-table-column>
-      <el-table-column label="型号" min-width="120" show-overflow-tooltip><template #default="{ row }">{{ row.model || row.sourceModelName || '-' }}</template></el-table-column>
-      <el-table-column prop="reportedManagerName" label="台账管理人员" min-width="120" show-overflow-tooltip />
-      <el-table-column prop="reportedLocationName" label="台账存放位置" min-width="170" show-overflow-tooltip />
-      <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
-      <el-table-column prop="serialNumber" label="SN" min-width="140" show-overflow-tooltip />
-      <el-table-column prop="macAddress" label="MAC" min-width="165" show-overflow-tooltip />
-      <el-table-column prop="assetNo" label="固定资产编号" min-width="150" show-overflow-tooltip />
-      <el-table-column prop="departmentName" label="部门" min-width="120" show-overflow-tooltip />
-      <el-table-column prop="userName" label="使用人" min-width="110" show-overflow-tooltip />
-      <el-table-column label="操作" width="220" fixed="right"><template #default="{ row }">
+      <el-table-column v-if="hasPermission('asset.qr.print')" type="selection" width="44" />
+      <el-table-column label="设备编号" min-width="110" show-overflow-tooltip><template #default="{ row }"><strong class="record-code">{{ row.deviceCode }}</strong></template></el-table-column>
+      <el-table-column label="产品" min-width="120" show-overflow-tooltip><template #default="{ row }"><span class="record-name">{{ row.productName || row.sourceProductName || '-' }}</span><el-tag v-if="!row.productName && row.sourceProductName" size="small" type="info" class="source-tag">来源</el-tag></template></el-table-column>
+      <el-table-column label="型号" min-width="90" show-overflow-tooltip><template #default="{ row }">{{ row.model || row.sourceModelName || '-' }}</template></el-table-column>
+      <el-table-column prop="reportedManagerName" label="台账管理人员" min-width="90" show-overflow-tooltip />
+      <el-table-column prop="reportedLocationName" label="台账存放位置" min-width="120" show-overflow-tooltip />
+      <el-table-column label="状态" width="78"><template #default="{ row }"><el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
+      <el-table-column v-if="showExtraColumns" prop="serialNumber" label="SN" min-width="120" show-overflow-tooltip />
+      <el-table-column v-if="showExtraColumns" prop="macAddress" label="MAC" min-width="140" show-overflow-tooltip />
+      <el-table-column v-if="showExtraColumns" prop="assetNo" label="固定资产编号" min-width="120" show-overflow-tooltip />
+      <el-table-column prop="departmentName" label="部门" min-width="88" show-overflow-tooltip />
+      <el-table-column prop="userName" label="使用人" min-width="80" show-overflow-tooltip />
+      <el-table-column label="操作" width="190" fixed="right"><template #default="{ row }">
         <el-button link @click="openDetail(row)">详情</el-button>
         <el-button v-if="hasPermission('asset.qr.generate')" link @click="router.push({ path: '/assets/qr', query: { deviceId: row.id } })">二维码</el-button>
         <el-button v-if="hasPermission('system.device.update')" link type="primary" @click="openEdit(row)">编辑</el-button>
@@ -442,6 +443,7 @@ onMounted(async () => {
 
 <style scoped>
 .template-download { margin-left: 10px; }
+.extra-columns { margin-left: auto; }
 .device-filters .el-select { width: 190px; }
 .device-filters .keyword { width: min(390px, 100%); }
 .device-filters .filter-extra :deep(.el-form-item) { margin: 0; }
