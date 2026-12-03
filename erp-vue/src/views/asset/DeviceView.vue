@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { api, downloadDeviceLocationTemplate } from '../../lib/api.js'
@@ -252,6 +252,11 @@ async function saveStatus() {
     await load()
   } catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message) } finally { saving.value = false }
 }
+const tableHeight = ref(520)
+function syncTableHeight() { tableHeight.value = Math.max(360, window.innerHeight - 340) }
+syncTableHeight()
+onMounted(() => { window.addEventListener('resize', syncTableHeight) })
+onBeforeUnmount(() => { window.removeEventListener('resize', syncTableHeight) })
 onMounted(async () => {
   if (route.query.id) {
     try { const device = await api.device(Number(route.query.id)); filters.keyword = device.deviceCode; await openDetail(device) }
@@ -275,19 +280,19 @@ onMounted(async () => {
     </el-form>
     <el-alert v-if="loadError" type="error" :title="loadError" :closable="false" show-icon />
     <div class="result-heading"><strong>设备列表</strong><span v-if="!loading && !loadError">共 {{ total }} 台 · 当前页 {{ rows.length }} 台</span><span v-else-if="loading">正在查询设备…</span></div>
-    <el-table v-loading="loading" :data="rows" row-key="id" :empty-text="loadError ? '查询失败，请重试' : '当前范围内暂无设备'" @selection-change="items => selectedDeviceIds = items.map(item => item.id)">
+    <el-table v-loading="loading" :data="rows" row-key="id" :max-height="tableHeight" :empty-text="loadError ? '查询失败，请重试' : '当前范围内暂无设备'" @selection-change="items => selectedDeviceIds = items.map(item => item.id)">
       <el-table-column v-if="hasPermission('asset.qr.print')" type="selection" width="48" />
       <el-table-column label="设备编号" min-width="165" show-overflow-tooltip><template #default="{ row }"><strong class="record-code">{{ row.deviceCode }}</strong></template></el-table-column>
       <el-table-column label="产品" min-width="180" show-overflow-tooltip><template #default="{ row }"><span class="record-name">{{ row.productName || row.sourceProductName || '-' }}</span><el-tag v-if="!row.productName && row.sourceProductName" size="small" type="info" class="source-tag">来源</el-tag></template></el-table-column>
       <el-table-column label="型号" min-width="120" show-overflow-tooltip><template #default="{ row }">{{ row.model || row.sourceModelName || '-' }}</template></el-table-column>
+      <el-table-column prop="reportedManagerName" label="台账管理人员" min-width="120" show-overflow-tooltip />
+      <el-table-column prop="reportedLocationName" label="台账存放位置" min-width="170" show-overflow-tooltip />
+      <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
       <el-table-column prop="serialNumber" label="SN" min-width="140" show-overflow-tooltip />
       <el-table-column prop="macAddress" label="MAC" min-width="165" show-overflow-tooltip />
       <el-table-column prop="assetNo" label="固定资产编号" min-width="150" show-overflow-tooltip />
       <el-table-column prop="departmentName" label="部门" min-width="120" show-overflow-tooltip />
       <el-table-column prop="userName" label="使用人" min-width="110" show-overflow-tooltip />
-      <el-table-column prop="reportedManagerName" label="台账管理人员" min-width="130" show-overflow-tooltip />
-      <el-table-column prop="reportedLocationName" label="台账存放位置" min-width="180" show-overflow-tooltip />
-      <el-table-column label="状态" min-width="100"><template #default="{ row }"><el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
       <el-table-column label="操作" width="220" fixed="right"><template #default="{ row }">
         <el-button link @click="openDetail(row)">详情</el-button>
         <el-button v-if="hasPermission('asset.qr.generate')" link @click="router.push({ path: '/assets/qr', query: { deviceId: row.id } })">二维码</el-button>
