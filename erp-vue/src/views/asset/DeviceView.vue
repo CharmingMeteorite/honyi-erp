@@ -283,7 +283,7 @@ onMounted(async () => {
     <el-table v-loading="loading" :data="rows" row-key="id" border :max-height="tableHeight" :empty-text="loadError ? '查询失败，请重试' : '当前范围内暂无设备'" @selection-change="items => selectedDeviceIds = items.map(item => item.id)">
       <el-table-column v-if="hasPermission('asset.qr.print')" type="selection" width="40" />
       <el-table-column label="设备编号" min-width="104" show-overflow-tooltip><template #default="{ row }"><strong class="record-code">{{ row.deviceCode }}</strong></template></el-table-column>
-      <el-table-column label="产品" min-width="96" show-overflow-tooltip><template #default="{ row }"><span class="record-name">{{ row.productName || row.sourceProductName || '-' }}</span><el-tag v-if="!row.productName && row.sourceProductName" size="small" type="info" class="source-tag">来源</el-tag></template></el-table-column>
+      <el-table-column label="产品" min-width="110" show-overflow-tooltip><template #default="{ row }"><span class="record-name">{{ row.productName || row.sourceProductName || '-' }}</span></template></el-table-column>
       <el-table-column label="型号" min-width="76" show-overflow-tooltip><template #default="{ row }">{{ row.model || row.sourceModelName || '-' }}</template></el-table-column>
       <el-table-column prop="reportedManagerName" label="台账管理人员" min-width="118" show-overflow-tooltip />
       <el-table-column prop="reportedLocationName" label="台账存放位置" min-width="124" show-overflow-tooltip />
@@ -447,7 +447,6 @@ onMounted(async () => {
 .device-filters .filter-extra :deep(.el-form-item) { margin: 0; }
 .device-filters .filter-extra :deep(.el-select) { width: 190px; }
 .device-list-panel { min-width: 0; }
-.source-tag { margin-left: 6px; vertical-align: middle; }
 .device-detail-identity { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 17px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); }
 .device-detail-identity > div { display: grid; gap: 4px; }.device-detail-identity span, .device-detail-identity small { color: var(--text-muted); }.device-detail-identity strong { font-size: 20px; }
 .device-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; margin-top: 16px; }
